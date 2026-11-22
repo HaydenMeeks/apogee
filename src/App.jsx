@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { PLAN as BAKED_PLAN } from './plan.js';
 import { DB, getCurWk } from './utils.js';
 import { supabase, loadPlanFromDB, savePlanToDB, loadCompletionsFromDB, saveCompletionToDB, deleteCompletionFromDB, loadGymLogsFromDB, saveGymLogToDB, loadHistoryFromDB, saveHistoryEntryToDB, deleteHistoryEntryFromDB } from './supabase.js';
@@ -131,6 +131,27 @@ export default function App() {
     if (user && newPlan) await savePlanToDB(user.id, newPlan);
   }, [completions, gymLogs, user]);
 
+  // Day reordering — saved per week, straight into the plan (no save button).
+  // order = array of day ids, or null to go back to the recommended order.
+  const saveTimer = useRef(null);
+  const reorderDays = useCallback((wkIdx, order) => {
+    setPlan(prev => {
+      if (!prev) return prev;
+      const weeks = prev.weeks.map((w, i) => {
+        if (i !== wkIdx) return w;
+        const next = { ...w };
+        if (order) next.dayOrder = order; else delete next.dayOrder;
+        return next;
+      });
+      const updated = { ...prev, weeks };
+      if (user) {
+        clearTimeout(saveTimer.current);
+        saveTimer.current = setTimeout(() => savePlanToDB(user.id, updated), 600);
+      }
+      return updated;
+    });
+  }, [user]);
+
   const rateWeek = useCallback((wkIdx, rating) => {
     setRatings(prev => ({ ...prev, [wkIdx]: rating }));
   }, []);
@@ -163,6 +184,7 @@ export default function App() {
       completeWorkout={completeWorkout} saveGymLog={saveGymLog}
       loadPlan={loadPlan} resetPlan={() => loadPlan(BAKED_PLAN)}
       easyLogs={easyLogs} logEasyRun={logEasyRun} deleteEasyLog={deleteEasyLog}
+      reorderDays={reorderDays}
       user={user} syncing={syncing}
       theme={theme} toggleTheme={toggleTheme}
     />
