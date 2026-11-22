@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { wkRange, getCurWk, SESSION_TYPES } from '../utils.js';
 import SessionDetail from './SessionDetail.jsx';
+import DayPlan from './DayPlan.jsx';
 
 // ── EASY MINUTES LOG MODAL ─────────────────────────────────────────────────
 function EasyMinutesModal({ week, weekIdx, easyTarget, easyLogs, prescribedMins, onLog, onDelete, onClose }) {
@@ -259,7 +260,7 @@ function KmBreakdownModal({ week, totalKm, breakdown, onClose }) {
 }
 
 // ── MAIN COMPONENT ─────────────────────────────────────────────────────────
-export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, tickSession, untickSession, completeWorkout, saveGymLog, setPlanModal, history, setHistory, user, easyLogs, logEasyRun, deleteEasyLog }) {
+export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, tickSession, untickSession, completeWorkout, saveGymLog, setPlanModal, history, setHistory, user, easyLogs, logEasyRun, deleteEasyLog, reorderDays }) {
   const [detailSession, setDetailSession] = useState(null);
   const [celebrating, setCelebrating] = useState(false);
   const [showEasyModal, setShowEasyModal] = useState(false);
@@ -537,6 +538,16 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
 
       {/* Sessions */}
       <div style={{padding:'0 12px'}}>
+        {Array.isArray(w.days) && w.days.length > 0 ? (
+          <DayPlan
+            week={w}
+            wkIdx={curWk}
+            startDate={plan.meta.startDate}
+            completions={completions}
+            onOpenSession={s => setDetailSession({ session: s, wkIdx: curWk })}
+            onReorder={order => reorderDays && reorderDays(curWk, order)}
+          />
+        ) : <>
         {runs.length>0&&<>
           <SectionLabel>Runs ({runs.length})</SectionLabel>
           {runs.map(s=>(
@@ -554,6 +565,7 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
           {gyms.map(s=>(
             <SessionRow key={s.id} session={s} completion={completions[`${curWk}_${s.id}`]} onTap={()=>setDetailSession({session:s,wkIdx:curWk})}/>
           ))}
+        </>}
         </>}
 
         {/* Log extra run — non-accumulated plans only */}

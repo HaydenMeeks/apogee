@@ -267,7 +267,7 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
       }}>
         <div>
           <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: 'var(--green)', letterSpacing: 3 }}>
-            {isME ? `ME · WO${s.meWorkoutNumber} · ${s.vest}` : 'STRENGTH SESSION B'}
+            {isME ? `ME · WO${s.meWorkoutNumber} · ${s.vest}` : 'STRENGTH SESSION'}
           </div>
           <div style={{ fontFamily: 'Archivo Black, sans-serif', fontSize: 18, color: 'var(--text)', marginTop: 2 }}>
             {session.name}

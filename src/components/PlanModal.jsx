@@ -30,7 +30,7 @@ export default function PlanModal({ plan, completions, onClose, loadPlan, resetP
               </div>
             </div>
             <div style={{ display:'flex', flexDirection:'column', gap:8, marginBottom:10 }}>
-              <ActionBtn icon="🔄" title="Reset to Default Plan" sub="Reload GPT100 Build 2026 — progress preserved where IDs match" onClick={() => setView('confirm-reset')} accent/>
+              <ActionBtn icon="🔄" title="Reset to Default Plan" sub="Reload the Buffalo Stampede build — progress preserved where IDs match" onClick={() => setView('confirm-reset')} accent/>
               <ActionBtn icon="🗑" title="Clear Plan" sub="Remove plan data · session history kept" onClick={() => setView('confirm-clear')} danger/>
             </div>
             <button onClick={onClose} style={{ width:'100%', background:'var(--card)', border:'1px solid var(--border)', borderRadius:10, padding:12, fontSize:14, fontWeight:600, color:'var(--text)', cursor:'pointer' }}>Close</button>
