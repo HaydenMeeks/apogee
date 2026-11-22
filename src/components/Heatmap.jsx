@@ -6,7 +6,7 @@ export default function Heatmap({ plan, completions }) {
 
   return (
     <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: '14px', overflow: 'hidden' }}>
-      <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: 'var(--muted)', letterSpacing: 3, marginBottom: 10 }}>TRAINING LOAD · 25 WEEKS</div>
+      <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: 'var(--muted)', letterSpacing: 3, marginBottom: 10 }}>TRAINING LOAD · {plan.weeks.length} WEEKS</div>
       <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
         {plan.weeks.map((w, wi) => {
           const nonRest = w.sessions.filter(s => s.type !== 'rest');

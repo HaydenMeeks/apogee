@@ -15,7 +15,8 @@ export default function OverviewTab({ plan, completions }) {
 
   const curWk = getCurWk(plan);
   const totalS = plan.weeks.reduce((a,w)=>a+w.sessions.length,0);
-  const doneS = Object.values(completions).filter(c=>c?.done).length;
+  // Only count ticks that belong to this plan's sessions (old GPT ticks are ignored)
+  const doneS = plan.weeks.reduce((a,w,wi)=>a+w.sessions.filter(s=>completions[`${wi}_${s.id}`]?.done).length,0);
   // Calculate hours from targets.hrs if set, otherwise sum session target minutes
   function calcWeekHrs(w) {
     if (w.targets?.hrs) return w.targets.hrs;
