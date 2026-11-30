@@ -439,7 +439,9 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
     const ok = a.source === 'manual'
       ? await deleteManualActivityInDB(user.id, a.id)   // typed in by hand: delete it
       : await unassignActivityInDB(user.id, a.id);      // from COROS: send it back to the inbox
-    if (ok) setExtras(prev => prev.filter(x => x.id !== a.id));
+    if (!ok) return;
+    if (a.source === 'manual') setExtras(prev => prev.filter(x => x.id !== a.id));
+    else refreshExtras(); // reloads extras and the inbox, so the run shows up there straight away
   };
 
   // ── KPI CARDS ──────────────────────────────────────────────────────────
