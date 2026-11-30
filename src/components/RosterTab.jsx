@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { loadWeekNote, saveWeekNote } from '../supabase.js';
-import { DAYS, SHIFT_TYPES, emptyRoster, rosterToText, textToRoster } from '../roster.js';
+import { DAYS, shiftOptions, emptyRoster, rosterToText, textToRoster } from '../roster.js';
 
 // Roster page: your shifts for a week, one row per day. Saves as you go.
 // The Sunday review plans next week around it.
@@ -59,7 +59,7 @@ export default function RosterTab({ plan, user, rosterWeek, setRosterWeek }) {
         <button aria-label="Next week" disabled={wk >= lastWk} onClick={() => setRosterWeek(wk + 1)} style={arrow}>›</button>
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '8px 2px 10px' }}>
-        <span style={{ fontSize: 12, color: 'var(--text2)' }}>The Sunday review plans this week around your roster.</span>
+        <span style={{ fontSize: 12, color: 'var(--text2)' }}>Tap your shift start time. The Sunday review plans around it.</span>
         <span style={{ fontSize: 11, color: state === 'error' ? '#EF4444' : 'var(--muted)' }}>
           {state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state === 'error' ? 'Couldn\'t save' : ''}
         </span>
@@ -69,20 +69,24 @@ export default function RosterTab({ plan, user, rosterWeek, setRosterWeek }) {
         <div style={{ display: 'grid', gap: 8 }}>
           {DAYS.map((day, i) => (
             <div key={day} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 12, padding: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 54, fontFamily: 'Archivo Black, sans-serif', fontSize: 13, color: 'var(--text)' }}>{day} {dateFor(i).getDate()}</span>
-                <div style={{ display: 'flex', gap: 6, flex: 1, flexWrap: 'wrap' }}>
-                  {SHIFT_TYPES.map(t => {
-                    const on = roster[i].type === t.id;
-                    return (
-                      <button key={t.id} onClick={() => setDay(i, { type: on ? '' : t.id })} aria-pressed={on}
-                        style={{ flex: 1, minWidth: 54, padding: '7px 0', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer',
-                          border: `1px solid ${on ? 'var(--green)' : 'var(--border)'}`, background: on ? 'var(--green)' : 'transparent', color: on ? '#0A0A0A' : 'var(--text)' }}>
-                        {t.label}
-                      </button>
-                    );
-                  })}
-                </div>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8 }}>
+                <span style={{ fontFamily: 'Archivo Black, sans-serif', fontSize: 13, color: 'var(--text)' }}>{day} {dateFor(i).getDate()}</span>
+                <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+                  {(() => { const o = shiftOptions(i).find(x => x.id === roster[i].type); return o && o.id !== 'off' && o.id !== 'other' ? o.text : ''; })()}
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${shiftOptions(i).length}, 1fr)`, gap: 5 }}>
+                {shiftOptions(i).map(t => {
+                  const on = roster[i].type === t.id;
+                  return (
+                    <button key={t.id} onClick={() => setDay(i, { type: on ? '' : t.id })} aria-pressed={on}
+                      aria-label={t.id === 'off' || t.id === 'other' ? t.label : `Shift ${t.text}`}
+                      style={{ padding: '8px 0', borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontVariantNumeric: 'tabular-nums',
+                        border: `1px solid ${on ? 'var(--green)' : 'var(--border)'}`, background: on ? 'var(--green)' : 'transparent', color: on ? '#0A0A0A' : 'var(--text)' }}>
+                      {t.label}
+                    </button>
+                  );
+                })}
               </div>
               {(roster[i].type === 'other' || roster[i].note) && (
                 <input value={roster[i].note} onChange={e => setDay(i, { note: e.target.value })} aria-label={`${day} note`}
