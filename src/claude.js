@@ -58,7 +58,7 @@ Keep responses concise and practical. Plain text, no markdown headers. Be direct
 
 // "How's my week?" — quick suggestions for the week on screen.
 // layoutDays: 7 arrays of sessions in the order currently laid out; unassigned: sessions not placed.
-export async function askWeekCheck({ plan, wkIdx, layoutDays, unassigned, completions, shifts }) {
+export async function askWeekCheck({ plan, wkIdx, layoutDays, unassigned, completions, shifts, proposal, lights }) {
   const start = new Date(plan.meta.startDate);
   start.setDate(start.getDate() + wkIdx * 7);
   const today = new Date();
@@ -75,7 +75,12 @@ export async function askWeekCheck({ plan, wkIdx, layoutDays, unassigned, comple
 
   const systemPrompt = `${athleteContext(plan)}
 
-You are doing a quick mid-week check of the week on screen. Reply with 2-4 short, specific suggestions as plain lines starting with "• ". Each one says what to do and on which day. If the week is on track, say so in one line and add at most one tip. No preamble, no sign-off, no markdown.`;
+You are doing a quick mid-week check of the week on screen.
+- The layout below may already be the coach's agreed plan for this week (see "Agreed this week"). Respect it and its reasons. Only suggest moving something if a session was missed, a shift clashes, or the traffic lights show a red clash.
+- The app's traffic lights already check day-to-day load. If they are all green, do not invent load problems.
+- Tests need freshness: the AnT test wants two easy days before it.
+- Never suggest cramming a missed session in; leave it missed.
+Reply with 1-3 short, specific lines starting with "• ". If the week is on track, say so in one line and add at most one tip. No preamble, no sign-off, no markdown.`;
 
   const user = `Week ${wkIdx + 1} (${plan.weeks[wkIdx]?.phase || ''}). Today is ${DAY_NAMES[Math.min(Math.max(dayIdx, 0), 6)]}.
 Shifts and commitments: ${shifts?.trim() || 'not given'}
@@ -83,7 +88,13 @@ Shifts and commitments: ${shifts?.trim() || 'not given'}
 Current layout:
 ${days}
 
-Unassigned (not placed this week): ${unassigned.length ? unassigned.map(line).join('; ') : 'none'}
+Unassigned (deliberately left out this week unless noted): ${unassigned.length ? unassigned.map(line).join('; ') : 'none'}
+
+Traffic lights: ${lights || 'not available'}
+
+Agreed this week: ${proposal && proposal.status === 'approved'
+    ? `${proposal.summary || ''} Changes: ${(proposal.changes || []).join('; ')}. Reason: ${proposal.review || ''}`
+    : 'nothing beyond the recommended plan'}
 
 Any past session not marked DONE was probably missed. What should I do with the rest of this week?`;
 

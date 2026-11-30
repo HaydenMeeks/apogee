@@ -118,7 +118,9 @@ export default function DayPlan({ week, wkIdx, startDate, completions, onOpenSes
       {plan && (
         <WeekCoach plan={plan} wkIdx={wkIdx} user={user} layoutDays={daySessions}
           unassigned={items.un.map(id => byId[id]).filter(Boolean)} completions={completions}
-          onApplyProposal={onApplyProposal || (() => {})} />
+          onApplyProposal={onApplyProposal || (() => {})}
+          lights={redCount ? `${redCount} red clash(es): ${[...evalRes.days, ...evalRes.gaps].flatMap(g => g.issues.filter(x => x.level === 'red').map(x => x.msg)).join(' ')}`
+            : amberCount ? `no red clashes; ${amberCount} amber note(s)` : 'all green'} />
       )}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, margin: '4px 2px 10px', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

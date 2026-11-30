@@ -6,7 +6,7 @@ import { askWeekCheck } from '../claude.js';
 //   1. The Sunday review's proposal for this week (approve with one tap).
 //   2. A shifts/commitments box the Sunday review reads.
 //   3. "How's my week?" — quick mid-week suggestions.
-export default function WeekCoach({ plan, wkIdx, user, layoutDays, unassigned, completions, onApplyProposal }) {
+export default function WeekCoach({ plan, wkIdx, user, layoutDays, unassigned, completions, onApplyProposal, lights }) {
   const [proposal, setProposal] = useState(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -52,7 +52,7 @@ export default function WeekCoach({ plan, wkIdx, user, layoutDays, unassigned, c
   const runCheck = async () => {
     setChecking(true);
     const shiftsText = shifts;
-    const reply = await askWeekCheck({ plan, wkIdx, layoutDays, unassigned, completions, shifts: shiftsText });
+    const reply = await askWeekCheck({ plan, wkIdx, layoutDays, unassigned, completions, shifts: shiftsText, proposal, lights });
     setCheck(reply);
     setChecking(false);
   };
@@ -104,9 +104,9 @@ export default function WeekCoach({ plan, wkIdx, user, layoutDays, unassigned, c
           </span>
         </div>
         <textarea id={`shifts-${wkIdx}`} value={shifts} onChange={e => onShiftsChange(e.target.value)} rows={2}
-          placeholder="e.g. Mon–Thu 0530–1330, Fri off, Sat kids' footy 9am"
+          placeholder="This week's shifts, e.g. Mon–Thu 0530–1330, Fri off"
           style={{ width: '100%', marginTop: 6, background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', fontSize: 14, fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }} />
-        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Fill in next week's by Sunday evening and the weekly review plans around it.</div>
+        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Your shifts for this week. For next week, open next week and fill in its box before the Sunday review (about 6:40pm).</div>
       </div>
 
       <div style={card}>
