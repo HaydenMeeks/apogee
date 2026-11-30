@@ -1,44 +1,47 @@
-import { useState, useEffect, useRef } from 'react';
-import { loadProposalForWeek, decideProposalInDB, loadWeekNote, saveWeekNote } from '../supabase.js';
+import { useState, useEffect } from 'react';
+import { loadProposalForWeek, decideProposalInDB, loadWeekNote } from '../supabase.js';
+import { rosterFilled } from '../roster.js';
 import { askWeekCheck } from '../claude.js';
 
 // Coach panel shown above a week's day boxes:
 //   1. The Sunday review's proposal for this week (approve with one tap).
-//   2. A shifts/commitments box the Sunday review reads.
+//   2. A reminder (Fri–Sun) when next week's roster hasn't been filled in.
 //   3. "How's my week?" — quick mid-week suggestions.
-export default function WeekCoach({ plan, wkIdx, user, layoutDays, unassigned, completions, onApplyProposal, lights }) {
+// Shifts themselves are edited on the Roster page.
+export default function WeekCoach({ plan, wkIdx, user, layoutDays, unassigned, completions, onApplyProposal, lights, goToRoster }) {
   const [proposal, setProposal] = useState(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [shifts, setShifts] = useState('');
-  const [shiftsState, setShiftsState] = useState(''); // '', 'saving', 'saved', 'error'
+  const [nextRosterMissing, setNextRosterMissing] = useState(false);
   const [check, setCheck] = useState(null);
   const [checking, setChecking] = useState(false);
-  const saveTimer = useRef(null);
+
+  // Where "today" sits relative to this week (0 = Mon … 6 = Sun; outside 0–6 = not this week).
+  const weekStart = new Date(plan.meta.startDate); weekStart.setDate(weekStart.getDate() + wkIdx * 7);
+  const dayIdx = Math.floor((new Date() - weekStart) / 86400000);
+  const isThisWeek = dayIdx >= 0 && dayIdx <= 6;
+  const hasNextWeek = wkIdx + 1 < plan.weeks.length;
 
   useEffect(() => {
     let cancelled = false;
-    setProposal(null); setCheck(null); setNotesOpen(false); setShiftsState('');
+    setProposal(null); setCheck(null); setNotesOpen(false); setNextRosterMissing(false);
     if (!user) return;
     (async () => {
-      const [p, note] = await Promise.all([loadProposalForWeek(user.id, wkIdx), loadWeekNote(user.id, wkIdx)]);
+      const wantNext = isThisWeek && dayIdx >= 4 && hasNextWeek; // Fri, Sat, Sun
+      const [p, note, nextNote] = await Promise.all([
+        loadProposalForWeek(user.id, wkIdx),
+        loadWeekNote(user.id, wkIdx),
+        wantNext ? loadWeekNote(user.id, wkIdx + 1) : Promise.resolve('x'),
+      ]);
       if (cancelled) return;
       setProposal(p);
       setShifts(note || '');
+      setNextRosterMissing(wantNext && nextNote !== null && !rosterFilled(nextNote));
     })();
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, wkIdx]);
-
-  const onShiftsChange = v => {
-    setShifts(v);
-    if (!user) return;
-    setShiftsState('saving');
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const ok = await saveWeekNote(user.id, wkIdx, v);
-      setShiftsState(ok ? 'saved' : 'error');
-    }, 700);
-  };
 
   const decide = async status => {
     if (!proposal || busy) return;
@@ -96,24 +99,27 @@ export default function WeekCoach({ plan, wkIdx, user, layoutDays, unassigned, c
         </div>
       )}
 
-      <div style={card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <label htmlFor={`shifts-${wkIdx}`} style={eyebrow}>SHIFTS & COMMITMENTS</label>
-          <span style={{ fontSize: 11, color: shiftsState === 'error' ? '#EF4444' : 'var(--muted)' }}>
-            {shiftsState === 'saving' ? 'Saving…' : shiftsState === 'saved' ? 'Saved' : shiftsState === 'error' ? 'Couldn\'t save' : ''}
+      {nextRosterMissing && (
+        <button onClick={() => goToRoster && goToRoster(wkIdx + 1)}
+          style={{ ...card, borderColor: '#F59E0B', textAlign: 'left', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 10, width: '100%' }}>
+          <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#F59E0B', flexShrink: 0 }} />
+          <span style={{ flex: 1, fontSize: 13, color: 'var(--text)' }}>
+            <b>Add next week's roster</b> so Sunday's review can plan around your shifts.
           </span>
-        </div>
-        <textarea id={`shifts-${wkIdx}`} value={shifts} onChange={e => onShiftsChange(e.target.value)} rows={2}
-          placeholder="This week's shifts, e.g. Mon–Thu 0530–1330, Fri off"
-          style={{ width: '100%', marginTop: 6, background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 10px', fontSize: 14, fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }} />
-        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>Your shifts for this week. For next week, open next week and fill in its box before the Sunday review (about 6:40pm).</div>
-      </div>
+          <span style={{ color: 'var(--muted)' }}>›</span>
+        </button>
+      )}
 
       <div style={card}>
         <button onClick={runCheck} disabled={checking} style={{ ...btn, width: '100%' }}>
           {checking ? 'Checking your week…' : 'How\'s my week?'}
         </button>
         {check && <div style={{ fontSize: 13, color: 'var(--text)', whiteSpace: 'pre-wrap', marginTop: 10, lineHeight: 1.5 }}>{check}</div>}
+        {goToRoster && (
+          <button onClick={() => goToRoster(wkIdx)} style={{ all: 'unset', cursor: 'pointer', fontSize: 12, color: 'var(--muted)', marginTop: 8, display: 'block' }}>
+            {rosterFilled(shifts) ? 'Roster set for this week · Edit' : 'No roster for this week · Add'} ›
+          </button>
+        )}
       </div>
     </div>
   );

@@ -260,7 +260,7 @@ function KmBreakdownModal({ week, totalKm, breakdown, onClose }) {
 }
 
 // ── MAIN COMPONENT ─────────────────────────────────────────────────────────
-export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, tickSession, untickSession, completeWorkout, saveGymLog, setPlanModal, history, setHistory, user, easyLogs, logEasyRun, deleteEasyLog, setWeekLayout, layoutSaveOk, applyProposal }) {
+export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, tickSession, untickSession, completeWorkout, saveGymLog, setPlanModal, history, setHistory, user, easyLogs, logEasyRun, deleteEasyLog, setWeekLayout, layoutSaveOk, applyProposal, goToRoster }) {
   const [detailSession, setDetailSession] = useState(null);
   const [celebrating, setCelebrating] = useState(false);
   const [showEasyModal, setShowEasyModal] = useState(false);
@@ -550,6 +550,7 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
             plan={plan}
             user={user}
             onApplyProposal={p => applyProposal && applyProposal(curWk, p)}
+            goToRoster={goToRoster}
           />
         ) : <>
         {runs.length>0&&<>
