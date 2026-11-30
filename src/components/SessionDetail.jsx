@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import CorosTag, { isFromCoros } from './CorosTag.jsx';
 import { SESSION_TYPES } from '../utils.js';
 import WorkoutModal from './WorkoutModal.jsx';
 
@@ -217,7 +218,7 @@ export default function SessionDetail({ session:s, wkIdx, plan, completion, gymL
           {/* Done summary */}
           {isDone&&!isGym&&(completion?.time||completion?.dist||completion?.vestVert||completion?.vestWeight)&&(
             <div style={{background:'var(--card)',border:'1px solid var(--green)',borderRadius:12,padding:14,marginBottom:12}}>
-              <div style={{fontFamily:'Exo 2, sans-serif',fontSize:10,color:'var(--green)',letterSpacing:3,marginBottom:8}}>LOGGED</div>
+              <div style={{display:'flex',alignItems:'center',gap:8,fontFamily:'Exo 2, sans-serif',fontSize:10,color:'var(--green)',letterSpacing:3,marginBottom:8}}>LOGGED{isFromCoros(completion)&&<CorosTag/>}</div>
               <div style={{display:'flex',gap:12,flexWrap:'wrap'}}>
                 {completion.time&&<div><div style={{fontFamily:'Archivo Black,sans-serif',fontSize:22,color:'var(--text)'}}>{completion.time}</div><div style={{fontFamily:'Exo 2, sans-serif',fontSize:10,color:'var(--muted)'}}>TIME</div></div>}
                 {!isVest&&completion.dist&&parseFloat(completion.dist)>0&&<div><div style={{fontFamily:'Archivo Black,sans-serif',fontSize:22,color:'var(--text)'}}>{parseFloat(completion.dist).toFixed(1)}km</div><div style={{fontFamily:'Exo 2, sans-serif',fontSize:10,color:'var(--muted)'}}>DIST</div></div>}

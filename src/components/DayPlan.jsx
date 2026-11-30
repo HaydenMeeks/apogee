@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
+import CorosTag, { isFromCoros } from './CorosTag.jsx';
 import {
   DndContext, closestCorners, PointerSensor, KeyboardSensor, useSensor, useSensors, useDroppable, DragOverlay,
 } from '@dnd-kit/core';
@@ -225,7 +226,7 @@ function DayBox({ id, label, ids, byId, dayEval, wkIdx, completions, onOpenSessi
           <div style={{ display: 'grid', gap: 6 }}>
             {sessions.map((s, i) => (
               <SortableSession key={s.id} s={s} order={!unassigned && sessions.length > 1 ? (i === 0 ? 'AM' : i === 1 ? 'PM' : `#${i + 1}`) : null}
-                done={completions[`${wkIdx}_${s.id}`]?.done} onTap={() => onOpenSession(s)} />
+                done={completions[`${wkIdx}_${s.id}`]?.done} coros={isFromCoros(completions[`${wkIdx}_${s.id}`])} onTap={() => onOpenSession(s)} />
             ))}
           </div>
         )}
@@ -234,11 +235,11 @@ function DayBox({ id, label, ids, byId, dayEval, wkIdx, completions, onOpenSessi
   );
 }
 
-function SortableSession({ s, order, done, onTap }) {
+function SortableSession({ s, order, done, coros, onTap }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: s.id });
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.35 : 1 }}>
-      <SessionCard s={s} order={order} done={done} onTap={onTap}
+      <SessionCard s={s} order={order} done={done} coros={coros} onTap={onTap}
         handle={<button ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Move ${s.name}`}
           onClick={e => e.stopPropagation()}
           style={{ all: 'unset', cursor: 'grab', touchAction: 'none', padding: '6px 4px', fontSize: 16, color: 'var(--muted)', lineHeight: 1 }}>⠿</button>} />
@@ -246,7 +247,7 @@ function SortableSession({ s, order, done, onTap }) {
   );
 }
 
-function SessionCard({ s, order, done, onTap, handle, overlay }) {
+function SessionCard({ s, order, done, coros, onTap, handle, overlay }) {
   const tc = SESSION_TYPES[s.type] || SESSION_TYPES.easy;
   const sub = (s.target || '').split('·').slice(0, 2).join('·').trim();
   return (
@@ -256,7 +257,7 @@ function SessionCard({ s, order, done, onTap, handle, overlay }) {
         <div style={{ width: 20, height: 20, borderRadius: '50%', flexShrink: 0, background: done ? 'var(--green)' : 'transparent', border: `2px solid ${done ? 'var(--green)' : 'var(--border2)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, color: done ? '#0A0A0A' : 'transparent' }}>{done ? '✓' : ''}</div>
         <div style={{ width: 6, height: 6, borderRadius: '50%', background: tc.color, flexShrink: 0 }} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)', letterSpacing: '-.2px' }}>{s.name}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 700, color: 'var(--text)', letterSpacing: '-.2px' }}>{s.name}{coros && <CorosTag />}</div>
           <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 1 }}>{sub}</div>
         </div>
         {order && <span style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 9, color: 'var(--muted)', fontWeight: 700, letterSpacing: 1 }}>{order}</span>}

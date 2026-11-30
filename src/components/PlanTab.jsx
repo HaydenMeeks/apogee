@@ -3,6 +3,7 @@ import { wkRange, getCurWk, SESSION_TYPES } from '../utils.js';
 import SessionDetail from './SessionDetail.jsx';
 import DayPlan from './DayPlan.jsx';
 import ActivityInbox from './ActivityInbox.jsx';
+import CorosTag, { isFromCoros } from './CorosTag.jsx';
 import { loadExtraActivities, unassignActivityInDB, deleteManualActivityInDB, addManualExtraInDB } from '../supabase.js';
 
 // ── EASY MINUTES LOG MODAL ─────────────────────────────────────────────────
@@ -614,7 +615,7 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
               <div key={a.id} style={{background:'var(--card)',border:'1px solid var(--green)',borderRadius:13,marginBottom:8,padding:'12px 15px',display:'flex',alignItems:'center',gap:11}}>
                 <div style={{width:24,height:24,borderRadius:'50%',flexShrink:0,background:'var(--green)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:700,color:'#0A0A0A'}}>+</div>
                 <div style={{flex:1,minWidth:0}}>
-                  <div style={{fontSize:15,fontWeight:700,color:'var(--text)'}}>{a.name || 'Extra run'}</div>
+                  <div style={{display:'flex',alignItems:'center',gap:6,fontSize:15,fontWeight:700,color:'var(--text)'}}>{a.name || 'Extra run'}{a.source === 'coros' && <CorosTag/>}</div>
                   <div style={{fontFamily:'Exo 2, sans-serif',fontSize:11,color:'var(--green)',marginTop:2}}>
                     {new Date(a.start_time).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',timeZone:'Australia/Melbourne'})} · {fmtDur(a.duration_sec || 0)} · {(Number(a.distance_km)||0).toFixed(1)}km
                   </div>
@@ -721,7 +722,7 @@ function SessionRow({ session: s, completion, onTap }) {
       </div>
       <div style={{width:7,height:7,borderRadius:'50%',background:tc.color,flexShrink:0}}/>
       <div style={{flex:1,minWidth:0}}>
-        <div style={{fontSize:15,fontWeight:700,letterSpacing:'-.2px',color:'var(--text)'}}>{displayName}</div>
+        <div style={{display:'flex',alignItems:'center',gap:6,fontSize:15,fontWeight:700,letterSpacing:'-.2px',color:'var(--text)'}}>{displayName}{isDone&&isFromCoros(completion)&&<CorosTag/>}</div>
         <div style={{fontFamily:'DM Sans, sans-serif',fontWeight:400,fontSize:12,color:'var(--muted)',marginTop:2}}>{s.target.replace(/^OPTIONAL\s*[—-]\s*/i,'').split('·')[0].trim()}</div>
         {isDone&&!s.isGym&&(completion?.time||completion?.dist)&&(
           <div style={{fontFamily:'Exo 2, sans-serif',fontSize:11,color:'var(--green)',marginTop:2}}>
