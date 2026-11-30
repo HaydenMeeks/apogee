@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { saveExerciseHistoryToDB, loadExerciseHistoryFromDB } from '../supabase.js';
+import { sessionMode, suggestLoad, topReps } from '../progression.js';
 
 export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComplete, onSaveLog, user }) {
   const s = session.gymSession;
@@ -11,7 +12,8 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
     Object.fromEntries(exercises.map((ex, i) => [
       i,
       Array.from({ length: ex.sets }, () => ({
-        reps: typeof ex.reps === 'string' ? ex.reps.split(' ')[0] : String(ex.reps),
+        // Prefill the top of the range ("8-10" → "10") so an unedited set logs a real number.
+        reps: topReps(ex.reps) != null ? String(topReps(ex.reps)) : (typeof ex.reps === 'string' ? ex.reps.split(' ')[0] : String(ex.reps)),
         kg: '',
         done: false,
       }))
@@ -31,6 +33,37 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
   const [historyLoading, setHistoryLoading] = useState(false);
   const timerRef = useRef(null);
   const [activeField, setActiveField] = useState(null); // { setIdx, field: 'reps'|'kg' }
+
+  // ── LOAD SUGGESTIONS (from your last session of each lift) ────────────────
+  // Pre-fills empty weight boxes; anything you've already typed is left alone.
+  const [suggestions, setSuggestions] = useState({});
+  useEffect(() => {
+    if (!user || isME) return;
+    const mode = sessionMode(session.name);
+    if (mode === 'none') return;
+    let cancelled = false;
+    (async () => {
+      const found = {};
+      for (let i = 0; i < exercises.length; i++) {
+        const ex = exercises[i];
+        if (!ex?.name || /warm-up/i.test(ex.name)) continue;
+        const hist = await loadExerciseHistoryFromDB(user.id, ex.name, 1);
+        const sug = suggestLoad(ex, hist[0], mode);
+        if (sug) found[i] = sug;
+      }
+      if (cancelled) return;
+      setSuggestions(found);
+      setLogs(prev => {
+        const next = { ...prev };
+        Object.entries(found).forEach(([i, sug]) => {
+          next[i] = prev[i].map(l => (l.kg === '' && !l.done ? { ...l, kg: String(sug.kg) } : l));
+        });
+        return next;
+      });
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.id, user]);
 
   // ── WAKE LOCK ────────────────────────────────────────────────────────────
   const wakeLockRef = useRef(null);
@@ -60,8 +93,23 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
     return () => clearTimeout(timerRef.current);
   }, [restActive, restTimer]);
 
+  // Reads "90sec", "2min", "1.5 min", "2-3min" (uses the top of a range), "60sec (superset)".
+  // Returns null for "—" so warm-ups don't start a timer.
+  function parseRestSecs(v) {
+    if (typeof v === 'number') return v;
+    const s = String(v || '').toLowerCase();
+    const m = s.match(/(\d+(?:\.\d+)?)\s*(?:[-–]\s*(\d+(?:\.\d+)?))?\s*(min|m\b|sec|s\b)?/);
+    if (!m) return null;
+    const n = parseFloat(m[2] || m[1]);
+    const unit = m[3] || '';
+    if (unit.startsWith('m')) return Math.round(n * 60);
+    if (unit.startsWith('s')) return Math.round(n);
+    return n <= 10 ? Math.round(n * 60) : Math.round(n); // bare number: small = minutes
+  }
+
   function startRest(seconds) {
-    const secs = parseInt(String(seconds).replace(/[^0-9]/g, '')) || 60;
+    const secs = parseRestSecs(seconds);
+    if (!secs) return;
     restEndTime.current = Date.now() + secs * 1000;
     setRestTimer(secs);
     setRestTotal(secs);
@@ -86,7 +134,10 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
   }
 
   // ── COMPLETE WORKOUT ─────────────────────────────────────────────────────
+  const completingRef = useRef(false);
   async function handleComplete() {
+    if (completingRef.current) return; // stops a double tap saving everything twice
+    completingRef.current = true;
     if (user) {
       for (let i = 0; i < exercises.length; i++) {
         const doneSets = logs[i].filter(l => l.done);
@@ -156,17 +207,21 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
   }
   const allDone = exercises.every((_, i) => logs[i]?.every(l => l.done));
 
+  // Editing a set carries the value down to every later set that still matches the
+  // old value (or is empty) and isn't ticked. It stops at the first set you've
+  // changed yourself, so a drop set or a heavier last set is never overwritten.
   function updateSet(setIdx, field, val) {
     setLogs(prev => {
       const exLogs = prev[activeEx];
+      const oldVal = exLogs[setIdx][field];
+      let carrying = true;
       return {
         ...prev,
         [activeEx]: exLogs.map((l, si) => {
+          if (si < setIdx) return l;
           if (si === setIdx) return { ...l, [field]: val };
-          if (si === setIdx + 1) {
-            const prevVal = exLogs[setIdx][field];
-            if (l[field] === prevVal || l[field] === '') return { ...l, [field]: val };
-          }
+          if (carrying && !l.done && (l[field] === oldVal || l[field] === '')) return { ...l, [field]: val };
+          carrying = false;
           return l;
         })
       };
@@ -319,6 +374,11 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
                 : `${ex?.sets} × ${ex?.reps}${ex?.rpe ? ` · RPE ${ex.rpe}` : ''} · rest ${ex?.rest}`
               }
             </div>
+            {suggestions[activeEx] && (
+              <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 5 }}>
+                {suggestions[activeEx].note} → <b style={{ color: 'var(--text)' }}>{suggestions[activeEx].kg}kg today</b>
+              </div>
+            )}
           </div>
           <button onClick={() => openHistory(ex?.name)} style={{
             width: 36, height: 36, borderRadius: 8, flexShrink: 0, marginLeft: 8,

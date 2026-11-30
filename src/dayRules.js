@@ -1,6 +1,7 @@
-// ── Day ordering rules (traffic lights) ─────────────────────────────────────
+// ── Week layout rules (traffic lights) ──────────────────────────────────────
 // Each session carries a `load`: easy | moderate | hard | long | b2b | race.
-// A day's profile is built from its sessions; rules look at neighbouring days.
+// A day's profile is built from the sessions dropped into it; rules look at
+// what's stacked on one day and at neighbouring days.
 
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -13,6 +14,9 @@ export function sessionLoad(s) {
   return 'easy';
 }
 
+const isME = s => s.gymSession?.type === 'ME_JOHNSTON' || s.type === 'vest';
+const isHardGym = s => s.isGym && sessionLoad(s) === 'hard' && !isME(s);
+
 export function dayProfile(sessions) {
   const loads = sessions.map(sessionLoad);
   return {
@@ -23,11 +27,27 @@ export function dayProfile(sessions) {
     b2b: loads.includes('b2b'),
     race: loads.includes('race'),
     antTest: sessions.some(s => /AnT Test/i.test(s.name || '')),
-    gym: sessions.some(s => s.isGym && sessionLoad(s) === 'hard'),
+    gym: sessions.some(isHardGym),
+    gymCount: sessions.filter(isHardGym).length,
+    me: sessions.some(isME),
+    hardRuns: sessions.filter(s => !s.isGym && s.type !== 'vest' && sessionLoad(s) === 'hard').length,
+    count: sessions.length,
   };
 }
 
-// Returns the issues between day a (earlier) and day b (the next day).
+// Issues within one day (what's stacked together).
+function dayIssues(p) {
+  const out = [];
+  if (p.gymCount > 1) out.push({ level: 'red', msg: 'Two gym sessions on one day. Split them at least 48 hours apart.' });
+  if (p.me && p.count > 1) out.push({ level: 'amber', msg: 'ME is meant to be standalone. Keep this day to the ME session only.' });
+  if ((p.long || p.b2b || p.race) && p.gym) out.push({ level: 'red', msg: 'Gym on a long-run or race day. Move it to a day with a shorter run.' });
+  if ((p.long || p.b2b || p.race) && p.hardRuns) out.push({ level: 'red', msg: 'A quality run stacked on a long-run day. Give it its own day.' });
+  if (p.hardRuns > 1) out.push({ level: 'red', msg: 'Two quality runs on one day. Spread them out.' });
+  if (p.count > 3) out.push({ level: 'amber', msg: 'Lots stacked on one day. Check it fits your time.' });
+  return out;
+}
+
+// Issues between day a (earlier) and day b (the next day).
 function pairIssues(a, b) {
   const out = [];
   if (a.hard && b.hard) out.push({ level: 'red', msg: 'Two hard days in a row. Put an easy or rest day between them.' });
@@ -40,42 +60,41 @@ function pairIssues(a, b) {
   return out;
 }
 
-// days: array (in current order) of session arrays. Returns per-gap results + week-level issues.
+const worst = issues => issues.some(x => x.level === 'red') ? 'red' : issues.length ? 'amber' : 'green';
+
+// days: 7 arrays of sessions (Mon..Sun). Returns per-day, per-gap and week-level results.
 export function evaluateWeek(days) {
   const prof = days.map(dayProfile);
+  const daysOut = prof.map(p => { const issues = dayIssues(p); return { level: worst(issues), issues }; });
   const gaps = [];
   for (let i = 0; i < prof.length - 1; i++) {
     const issues = pairIssues(prof[i], prof[i + 1]);
-    const level = issues.some(x => x.level === 'red') ? 'red' : issues.length ? 'amber' : 'green';
-    gaps.push({ level, issues });
+    gaps.push({ level: worst(issues), issues });
   }
   const week = [];
-  // AnT test needs ~2 easy days before it
   prof.forEach((p, i) => {
-    if (!p.antTest) return;
-    if (i >= 2 && prof[i - 2].hard) week.push({ level: 'amber', msg: `Hard session 2 days before the AnT test (${DAY_NAMES[i]}). Aim for easy days going in.` });
+    if (p.antTest && i >= 2 && prof[i - 2].hard) week.push({ level: 'amber', msg: `Hard session 2 days before the AnT test (${DAY_NAMES[i]}). Aim for easy days going in.` });
   });
-  // A B2B with no long run the day before (incl. a B2B moved to Monday)
   if (prof[0]?.b2b && prof.some(p => p.long)) week.push({ level: 'amber', msg: 'The B2B is first in the week, so it isn\'t straight after your long run.' });
-  // Gym sessions need ~48h between them
   const gymDays = prof.map((p, i) => (p.gym ? i : -1)).filter(i => i >= 0);
   for (let k = 1; k < gymDays.length; k++) {
+    if (gymDays[k] - gymDays[k - 1] === 1) continue; // already flagged as two hard days in a row
     if (gymDays[k] - gymDays[k - 1] < 2) week.push({ level: 'amber', msg: 'Gym sessions are less than 48 hours apart.' });
   }
   const hardCount = prof.filter(p => p.hard).length;
   if (hardCount > 3) week.push({ level: 'amber', msg: `${hardCount} hard days this week. Three is plenty.` });
-  return { gaps, week };
+  return { days: daysOut, gaps, week };
 }
 
 export function scoreWeek(days) {
-  const { gaps, week } = evaluateWeek(days);
+  const { days: d, gaps, week } = evaluateWeek(days);
   let score = 0;
-  gaps.forEach(g => g.issues.forEach(x => { score += x.level === 'red' ? 10 : 1; }));
+  [...d, ...gaps].forEach(g => g.issues.forEach(x => { score += x.level === 'red' ? 10 : 1; }));
   week.forEach(x => { score += x.level === 'red' ? 10 : 1; });
   return score;
 }
 
-// Best single swap that lowers the score. Returns {i, j, label} or null.
+// Best single swap of two days' contents that lowers the score. Returns {i, j, label} or null.
 export function suggestSwap(days) {
   const base = scoreWeek(days);
   let best = null;
