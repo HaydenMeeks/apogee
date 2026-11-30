@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { wkRange, getCurWk, SESSION_TYPES } from '../utils.js';
 import SessionDetail from './SessionDetail.jsx';
 import DayPlan from './DayPlan.jsx';
+import ActivityInbox from './ActivityInbox.jsx';
 
 // ── EASY MINUTES LOG MODAL ─────────────────────────────────────────────────
 function EasyMinutesModal({ week, weekIdx, easyTarget, easyLogs, prescribedMins, onLog, onDelete, onClose }) {
@@ -535,6 +536,9 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
 
       {/* Coach note */}
       {w.coachNote&&<CoachNote note={w.coachNote}/>}
+
+      {/* Runs synced from COROS waiting to be matched to a session */}
+      {Array.isArray(w.days) && <ActivityInbox plan={plan} user={user} completions={completions} tickSession={tickSession}/>}
 
       {/* Sessions */}
       <div style={{padding:'0 12px'}}>

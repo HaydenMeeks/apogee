@@ -236,3 +236,35 @@ export async function saveWeekNote(userId, weekIdx, shifts) {
       { onConflict: 'user_id,week_idx' });
   return !error;
 }
+
+// ── Activities synced from COROS (by the scheduled sync), assigned in the app ──
+export async function loadInboxActivities(userId, sinceISO) {
+  const { data, error } = await supabase
+    .from('activities')
+    .select('*')
+    .eq('user_id', userId)
+    .is('assigned_session_id', null)
+    .eq('dismissed', false)
+    .gte('start_time', sinceISO)
+    .order('start_time', { ascending: true });
+  if (error || !data) return [];
+  return data;
+}
+
+export async function assignActivityInDB(userId, id, weekIdx, sessionId) {
+  const { error } = await supabase
+    .from('activities')
+    .update({ assigned_week: weekIdx, assigned_session_id: sessionId })
+    .eq('user_id', userId)
+    .eq('id', id);
+  return !error;
+}
+
+export async function dismissActivityInDB(userId, id) {
+  const { error } = await supabase
+    .from('activities')
+    .update({ dismissed: true })
+    .eq('user_id', userId)
+    .eq('id', id);
+  return !error;
+}
