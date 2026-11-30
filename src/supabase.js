@@ -194,3 +194,45 @@ export async function deleteHistoryEntryFromDB(userId, entryId) {
     .eq('user_id', userId);
   if (error) console.error('deleteHistoryEntry error:', error);
 }
+
+// ── Coach proposals (written by the Sunday review, approved in the app) ──
+export async function loadProposalForWeek(userId, weekIdx) {
+  const { data, error } = await supabase
+    .from('coach_proposals')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('week_idx', weekIdx)
+    .order('created_at', { ascending: false })
+    .limit(1);
+  if (error || !data?.length) return null;
+  return data[0];
+}
+
+export async function decideProposalInDB(userId, id, status) {
+  const { error } = await supabase
+    .from('coach_proposals')
+    .update({ status, decided_at: new Date().toISOString() })
+    .eq('user_id', userId)
+    .eq('id', id);
+  return !error;
+}
+
+// ── Week notes (shifts and commitments for a week) ──
+export async function loadWeekNote(userId, weekIdx) {
+  const { data, error } = await supabase
+    .from('week_notes')
+    .select('shifts')
+    .eq('user_id', userId)
+    .eq('week_idx', weekIdx)
+    .maybeSingle();
+  if (error) return null;
+  return data?.shifts ?? '';
+}
+
+export async function saveWeekNote(userId, weekIdx, shifts) {
+  const { error } = await supabase
+    .from('week_notes')
+    .upsert({ user_id: userId, week_idx: weekIdx, shifts, updated_at: new Date().toISOString() },
+      { onConflict: 'user_id,week_idx' });
+  return !error;
+}

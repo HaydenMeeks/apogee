@@ -4,9 +4,11 @@ import { daysTo } from '../utils.js';
 export default function Splash({ plan, onEnter }) {
   const [exiting, setExiting] = useState(false);
 
+  // Tap anywhere (or the Enter button) to go straight in.
   const handleEnter = () => {
+    if (exiting) return;
     setExiting(true);
-    setTimeout(onEnter, 700);
+    setTimeout(onEnter, 350);
   };
 
   const races = plan?.meta?.races || [];
@@ -82,26 +84,26 @@ export default function Splash({ plan, onEnter }) {
         @keyframes exitZoom {
           to { transform:scale(1.6); opacity:0; }
         }
-        .splash-badge { animation: breath 4s ease-in-out 4.5s infinite, shake 0.45s cubic-bezier(.36,.07,.19,.97) 2.55s; }
-        .outer-shield { stroke-dasharray:700; stroke-dashoffset:700; opacity:0; animation:shieldDraw 1.6s cubic-bezier(.7,0,.2,1) .4s forwards; }
-        .inner-clip  { transform-origin:60px 110px; transform:scaleY(0); animation:innerRise .8s cubic-bezier(.6,0,.2,1) 1.7s forwards; }
-        .peak-group  { transform-origin:60px 78px; transform:translateY(-90px) scale(.4) rotate(-12deg); opacity:0; animation:peakSlam .55s cubic-bezier(.55,-.4,.3,1.6) 2.4s forwards; }
-        .summit-burst { transform-origin:60px 38px; transform:scale(0); opacity:0; animation:burst .9s ease-out 2.6s forwards; }
+        .splash-badge { animation: breath 4s ease-in-out 1.8s infinite, shake 0.23s cubic-bezier(.36,.07,.19,.97) 1.02s; }
+        .outer-shield { stroke-dasharray:700; stroke-dashoffset:700; opacity:0; animation:shieldDraw 0.8s cubic-bezier(.7,0,.2,1) 0.16s forwards; }
+        .inner-clip  { transform-origin:60px 110px; transform:scaleY(0); animation:innerRise 0.4s cubic-bezier(.6,0,.2,1) 0.68s forwards; }
+        .peak-group  { transform-origin:60px 78px; transform:translateY(-90px) scale(.4) rotate(-12deg); opacity:0; animation:peakSlam 0.28s cubic-bezier(.55,-.4,.3,1.6) 0.96s forwards; }
+        .summit-burst { transform-origin:60px 38px; transform:scale(0); opacity:0; animation:burst 0.45s ease-out 1.04s forwards; }
         .sp { transform-origin:60px 38px; transform:scaleY(0); opacity:0; }
-        .sp1 { animation:spark .55s ease-out 2.65s forwards; }
-        .sp2 { animation:spark .60s ease-out 2.68s forwards; }
-        .sp3 { animation:spark .55s ease-out 2.70s forwards; }
-        .sp4 { animation:spark .60s ease-out 2.72s forwards; }
-        .sp5 { animation:spark .55s ease-out 2.74s forwards; }
+        .sp1 { animation:spark 0.28s ease-out 1.06s forwards; }
+        .sp2 { animation:spark 0.3s ease-out 1.07s forwards; }
+        .sp3 { animation:spark 0.28s ease-out 1.08s forwards; }
+        .sp4 { animation:spark 0.3s ease-out 1.09s forwards; }
+        .sp5 { animation:spark 0.28s ease-out 1.1s forwards; }
         .letter { display:inline-block; transform:translateY(40px); opacity:0; animation:letterRise .6s cubic-bezier(.34,1.4,.64,1) forwards; }
-        .l1{animation-delay:3.00s} .l2{animation-delay:3.06s} .l3{animation-delay:3.12s}
-        .l4{animation-delay:3.18s} .l5{animation-delay:3.24s} .l6{animation-delay:3.30s}
-        .tag-line { opacity:0; animation:fadeUp .8s ease-out 3.6s forwards; }
-        .bar-l { transform-origin:left; transform:scaleX(0); animation:barGrow .5s ease-out 3.7s forwards; }
-        .bar-r { transform-origin:right; transform:scaleX(0); animation:barGrow .5s ease-out 3.75s forwards; }
-        .cta-wrap { opacity:0; transform:translateY(20px); animation:fadeUp .8s cubic-bezier(.2,.8,.2,1) 4.0s forwards; }
-        .enter-btn { animation:btnPulse 2.4s ease-in-out 4.6s infinite; }
-        .frame-wrap { animation: ${exiting ? 'exitZoom .7s cubic-bezier(.6,0,.4,1) forwards' : 'none'}; }
+        .l1{animation-delay:1.2s} .l2{animation-delay:1.22s} .l3{animation-delay:1.25s}
+        .l4{animation-delay:1.27s} .l5{animation-delay:1.3s} .l6{animation-delay:1.32s}
+        .tag-line { opacity:0; animation:fadeUp 0.4s ease-out 1.44s forwards; }
+        .bar-l { transform-origin:left; transform:scaleX(0); animation:barGrow 0.25s ease-out 1.48s forwards; }
+        .bar-r { transform-origin:right; transform:scaleX(0); animation:barGrow 0.25s ease-out 1.5s forwards; }
+        .cta-wrap { opacity:0; transform:translateY(20px); animation:fadeUp 0.4s cubic-bezier(.2,.8,.2,1) 1.6s forwards; }
+        .enter-btn { animation:btnPulse 2.4s ease-in-out 1.84s infinite; }
+        .frame-wrap { animation: ${exiting ? 'exitZoom .35s cubic-bezier(.6,0,.4,1) forwards' : 'none'}; }
       `}</style>
 
       <div
@@ -112,7 +114,7 @@ export default function Splash({ plan, onEnter }) {
           display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center',
           padding:'56px 24px 48px', gap:'clamp(28px,5vh,64px)',
           overflow:'hidden', cursor:'pointer',
-          animation: exiting ? 'stageOut .7s cubic-bezier(.6,0,.4,1) forwards' : 'none',
+          animation: exiting ? 'stageOut .35s cubic-bezier(.6,0,.4,1) forwards' : 'none',
         }}
       >
         {/* Grid */}
@@ -127,14 +129,14 @@ export default function Splash({ plan, onEnter }) {
           position:'absolute', left:'50%', top:'46%',
           width:'900px', height:'900px', borderRadius:'50%',
           background:'radial-gradient(circle,rgba(0,196,106,.28) 0%,rgba(0,196,106,.05) 40%,transparent 70%)',
-          opacity:0, animation:'glowPulse 3s ease-in-out 1.8s infinite',
+          opacity:0, animation:'glowPulse 3s ease-in-out 0.72s infinite',
           transform:'translate(-50%,-50%)',
         }}/>
         {/* Flash */}
         <div style={{
           position:'absolute', inset:0, pointerEvents:'none',
           background:'radial-gradient(circle at 50% 46%,#00C46A 0%,transparent 40%)',
-          opacity:0, animation:'burst .4s ease-out 2.55s',
+          opacity:0, animation:'burst 0.2s ease-out 1.02s',
         }}/>
 
         {/* Badge + wordmark */}

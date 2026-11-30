@@ -1,45 +1,96 @@
 // ── Claude API integration ────────────────────────────────
 // Called via Vercel serverless function to keep API key server-side
 
+const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+function weekIndexNow(plan) {
+  if (!plan?.meta?.startDate) return 0;
+  return Math.floor((new Date() - new Date(plan.meta.startDate)) / (7 * 86400000));
+}
+
+function athleteContext(plan) {
+  const races = (plan?.meta?.races || []).map(r => `- ${r.name}${r.goal ? ` (${r.goal})` : ''}`).join('\n');
+  const z = plan?.meta?.hrZones || {};
+  return `You are the AI coach in APOGEE, Hayden Meaclem's training app (95kg, Melbourne, shift worker in rail operations).
+
+Plan: ${plan?.meta?.name || 'Training block'}
+Races:
+${races || '- none listed'}
+
+Method: Johnston/Evoke. Easy runs capped at HR ${z.easyCap || 138}; Z2 uphill treadmill ${z.z2Treadmill || '140-145'}; long runs cap ${z.longCap || 145}. AeT ${z.AeT || '141-146'}, AnT ~${z.AnT || 157}. About 80/20 by session: Tuesday threshold/hill work and Thursday hill sprints are the quality days, gym in the PM on those days. Big back-to-back weekends are the priority.
+
+Rules: never cram missed sessions into later days; don't put two hard days in a row or a hard day before the long run; volume rises at most ~10% a week and only if the last week went well. Do not ask about the Achilles.`;
+}
+
+async function callClaude(messages, systemPrompt) {
+  const response = await fetch('/api/claude', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages, systemPrompt }),
+  });
+  if (!response.ok) throw new Error('API error');
+  const data = await response.json();
+  return data.content;
+}
+
 export async function askClaude(messages, plan, completions, weekRatings) {
-  const curWk = plan?.weeks ? Math.floor((new Date() - new Date(plan.meta.startDate)) / (7 * 86400000)) : 0;
-  const currentWeek = plan?.weeks[curWk];
-  
-  // Build context for Claude
-  const systemPrompt = `You are the AI coach for APOGEE, a training app for Hayden Meaclem (95kg, Melbourne, shift worker) who is training for:
-- Surf Coast Century 100km — September 12 2026 (goal: sub 12 hours)
-- GPT 100 Miles — November 6 2026 (goal: competitive finish, 7700m vert)
+  const curWk = weekIndexNow(plan);
+  const currentWeek = plan?.weeks?.[curWk];
+  const systemPrompt = `${athleteContext(plan)}
 
-Current training context:
-- AeT: ~132-135bpm | AnT: 157bpm | AeT gap: ~14% (target <10%)
-- Easy run HR cap: 132bpm (walk when watch beeps, every time)
-- All easy runs are TIME-based, no km targets
-- Johnston ME protocol: vest sessions building to 15% BW load
-- Current week: ${curWk + 1} of ${plan?.weeks?.length || 25}
-- Current phase: ${currentWeek?.phase || 'Unknown'}
-
-Training week ${curWk + 1} sessions:
+Current week: ${curWk + 1} of ${plan?.weeks?.length || '?'} · ${currentWeek?.phase || ''}
+This week's sessions:
 ${currentWeek?.sessions?.map(s => `- ${s.name}: ${s.target}`).join('\n') || 'No sessions'}
 
-Week ratings history (1=Too Easy, 2=About Right, 3=Too Hard):
-${Object.entries(weekRatings || {}).slice(-4).map(([w, r]) => `Week ${w}: ${['','Too Easy','About Right','Too Hard'][r]}`).join('\n') || 'No ratings yet'}
+Week ratings (1=Too Easy, 2=About Right, 3=Too Hard):
+${Object.entries(weekRatings || {}).slice(-4).map(([w, r]) => `Week ${w}: ${['', 'Too Easy', 'About Right', 'Too Hard'][r]}`).join('\n') || 'No ratings yet'}
 
-Completed sessions this block: ${Object.values(completions || {}).filter(c => c?.done).length}
+Sessions ticked this week: ${currentWeek?.sessions?.filter(s => completions?.[`${curWk}_${s.id}`]?.done).length || 0} of ${currentWeek?.sessions?.length || 0}
 
-You can suggest specific plan modifications. When you do, format them clearly so the user can approve them. Keep responses concise and practical — this is a coaching chat, not an essay. Use plain text, no markdown headers. Be direct.`;
-
+Keep responses concise and practical. Plain text, no markdown headers. Be direct.`;
   try {
-    const response = await fetch('/api/claude', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages, systemPrompt }),
-    });
-    
-    if (!response.ok) throw new Error('API error');
-    const data = await response.json();
-    return data.content;
+    return await callClaude(messages, systemPrompt);
   } catch (err) {
     console.error('Claude API error:', err);
     return 'Sorry, having trouble connecting right now. Try again in a moment.';
+  }
+}
+
+// "How's my week?" — quick suggestions for the week on screen.
+// layoutDays: 7 arrays of sessions in the order currently laid out; unassigned: sessions not placed.
+export async function askWeekCheck({ plan, wkIdx, layoutDays, unassigned, completions, shifts }) {
+  const start = new Date(plan.meta.startDate);
+  start.setDate(start.getDate() + wkIdx * 7);
+  const today = new Date();
+  const dayIdx = Math.floor((today - start) / 86400000);
+  const line = s => {
+    const c = completions?.[`${wkIdx}_${s.id}`];
+    return `${s.name} (${s.target || ''})${c?.done ? ' — DONE' : ''}`;
+  };
+  const days = layoutDays.map((sessions, i) => {
+    const d = new Date(start); d.setDate(d.getDate() + i);
+    const when = i < dayIdx ? 'past' : i === dayIdx ? 'TODAY' : 'upcoming';
+    return `${DAY_NAMES[i]} ${d.getDate()}/${d.getMonth() + 1} [${when}]: ${sessions.length ? sessions.map(line).join(' + ') : 'rest'}`;
+  }).join('\n');
+
+  const systemPrompt = `${athleteContext(plan)}
+
+You are doing a quick mid-week check of the week on screen. Reply with 2-4 short, specific suggestions as plain lines starting with "• ". Each one says what to do and on which day. If the week is on track, say so in one line and add at most one tip. No preamble, no sign-off, no markdown.`;
+
+  const user = `Week ${wkIdx + 1} (${plan.weeks[wkIdx]?.phase || ''}). Today is ${DAY_NAMES[Math.min(Math.max(dayIdx, 0), 6)]}.
+Shifts and commitments: ${shifts?.trim() || 'not given'}
+
+Current layout:
+${days}
+
+Unassigned (not placed this week): ${unassigned.length ? unassigned.map(line).join('; ') : 'none'}
+
+Any past session not marked DONE was probably missed. What should I do with the rest of this week?`;
+
+  try {
+    return await callClaude([{ role: 'user', content: user }], systemPrompt);
+  } catch (err) {
+    console.error('Week check error:', err);
+    return 'Couldn\'t reach the coach right now. Try again in a moment.';
   }
 }

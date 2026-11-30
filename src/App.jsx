@@ -157,6 +157,31 @@ export default function App() {
     });
   }, [user]);
 
+  // Apply an approved coach proposal: its layout plus any session edits (name/km/target/focus).
+  const applyProposal = useCallback((wkIdx, proposal) => {
+    setPlan(prev => {
+      if (!prev) return prev;
+      const edits = proposal?.session_edits || {};
+      const allowed = ['name', 'km', 'target', 'focus'];
+      const weeks = prev.weeks.map((w, i) => {
+        if (i !== wkIdx) return w;
+        const next = { ...w };
+        delete next.dayOrder;
+        if (proposal?.layout?.days) next.layout = { days: proposal.layout.days, unassigned: proposal.layout.unassigned || [] };
+        next.sessions = w.sessions.map(s => {
+          const e = edits[s.id];
+          if (!e) return s;
+          const patch = Object.fromEntries(Object.entries(e).filter(([k]) => allowed.includes(k)));
+          return { ...s, ...patch };
+        });
+        return next;
+      });
+      const updated = { ...prev, weeks };
+      if (user) savePlanToDB(user.id, updated).then(ok => setLayoutSaveOk(ok));
+      return updated;
+    });
+  }, [user]);
+
   const rateWeek = useCallback((wkIdx, rating) => {
     setRatings(prev => ({ ...prev, [wkIdx]: rating }));
   }, []);
@@ -189,7 +214,7 @@ export default function App() {
       completeWorkout={completeWorkout} saveGymLog={saveGymLog}
       loadPlan={loadPlan} resetPlan={() => loadPlan(BAKED_PLAN)}
       easyLogs={easyLogs} logEasyRun={logEasyRun} deleteEasyLog={deleteEasyLog}
-      setWeekLayout={setWeekLayout} layoutSaveOk={layoutSaveOk}
+      setWeekLayout={setWeekLayout} layoutSaveOk={layoutSaveOk} applyProposal={applyProposal}
       user={user} syncing={syncing}
       theme={theme} toggleTheme={toggleTheme}
     />

@@ -8,6 +8,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { SESSION_TYPES } from '../utils.js';
 import { evaluateWeek, suggestSwap, dayProfile, DAY_NAMES } from '../dayRules.js';
+import WeekCoach from './WeekCoach.jsx';
 
 const LIGHT = { green: '#00C46A', amber: '#F59E0B', red: '#EF4444' };
 const KEYS = ['d0', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'un'];
@@ -43,7 +44,7 @@ function currentLayout(week) {
 
 const sameLayout = (a, b) => KEYS.every(k => a[k].length === b[k].length && a[k].every((id, i) => id === b[k][i]));
 
-export default function DayPlan({ week, wkIdx, startDate, completions, onOpenSession, onLayoutChange, saveOk }) {
+export default function DayPlan({ week, wkIdx, startDate, completions, onOpenSession, onLayoutChange, saveOk, plan, user, onApplyProposal }) {
   const byId = useMemo(() => Object.fromEntries(week.sessions.map(s => [s.id, s])), [week]);
   const rec = useMemo(() => recommendedLayout(week), [week]);
   const [items, setItems] = useState(() => currentLayout(week));
@@ -114,6 +115,11 @@ export default function DayPlan({ week, wkIdx, startDate, completions, onOpenSes
 
   return (
     <div>
+      {plan && (
+        <WeekCoach plan={plan} wkIdx={wkIdx} user={user} layoutDays={daySessions}
+          unassigned={items.un.map(id => byId[id]).filter(Boolean)} completions={completions}
+          onApplyProposal={onApplyProposal || (() => {})} />
+      )}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, margin: '4px 2px 10px', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <div style={{ width: 9, height: 9, borderRadius: '50%', background: redCount ? LIGHT.red : amberCount ? LIGHT.amber : LIGHT.green }} />
