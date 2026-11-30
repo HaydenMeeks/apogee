@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { PLAN as BAKED_PLAN } from './plan.js';
 import { DB, getCurWk } from './utils.js';
-import { supabase, loadPlanFromDB, savePlanToDB, loadCompletionsFromDB, saveCompletionToDB, deleteCompletionFromDB, loadGymLogsFromDB, saveGymLogToDB, loadHistoryFromDB, saveHistoryEntryToDB, deleteHistoryEntryFromDB } from './supabase.js';
+import { supabase, loadPlanFromDB, savePlanToDB, loadCompletionsFromDB, saveCompletionToDB, deleteCompletionFromDB, loadGymLogsFromDB, saveGymLogToDB, loadHistoryFromDB, saveHistoryEntryToDB, deleteHistoryEntryFromDB, unassignActivityBySession } from './supabase.js';
 import AuthScreen from './components/AuthScreen.jsx';
 import Splash from './components/Splash.jsx';
 import Shell from './components/Shell.jsx';
@@ -90,7 +90,10 @@ export default function App() {
 
   const untickSession = useCallback(async (wkIdx, sessId) => {
     setComp(prev => { const n = {...prev}; delete n[`${wkIdx}_${sessId}`]; return n; });
-    if (user) await deleteCompletionFromDB(user.id, wkIdx, sessId);
+    if (user) {
+      await deleteCompletionFromDB(user.id, wkIdx, sessId);
+      await unassignActivityBySession(user.id, wkIdx, sessId);
+    }
   }, [user]);
 
   const completeWorkout = useCallback(async (wkIdx, sessId, exercises) => {

@@ -287,9 +287,20 @@ export async function loadExtraActivities(userId, weekIdx) {
 export async function unassignActivityInDB(userId, id) {
   const { error } = await supabase
     .from('activities')
-    .update({ assigned_week: null, assigned_session_id: null })
+    .update({ assigned_week: null, assigned_session_id: null, dismissed: false })
     .eq('user_id', userId)
     .eq('id', id);
+  return !error;
+}
+
+// Unticking a session sends any COROS run linked to it back to the inbox.
+export async function unassignActivityBySession(userId, weekIdx, sessionId) {
+  const { error } = await supabase
+    .from('activities')
+    .update({ assigned_week: null, assigned_session_id: null })
+    .eq('user_id', userId)
+    .eq('assigned_week', weekIdx)
+    .eq('assigned_session_id', sessionId);
   return !error;
 }
 

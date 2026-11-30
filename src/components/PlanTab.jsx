@@ -568,7 +568,7 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
       {w.coachNote&&<CoachNote note={w.coachNote}/>}
 
       {/* Runs synced from COROS waiting to be matched to a session */}
-      {Array.isArray(w.days) && <ActivityInbox key={extrasTick} plan={plan} user={user} completions={completions} tickSession={tickSession} onExtra={refreshExtras}/>}
+      {Array.isArray(w.days) && <ActivityInbox key={extrasTick} plan={plan} user={user} completions={completions} tickSession={tickSession} untickSession={untickSession} onExtra={refreshExtras}/>}
 
       {/* Sessions */}
       <div style={{padding:'0 12px'}}>

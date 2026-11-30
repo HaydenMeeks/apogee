@@ -248,7 +248,7 @@ export default function SessionDetail({ session:s, wkIdx, plan, completion, gymL
           )}
           {!isGym&&isDone&&(
             <button onClick={()=>onUntick(wkIdx,s.id)} style={{width:'100%',background:'var(--card)',color:'var(--muted)',border:'1px solid var(--border)',borderRadius:13,padding:16,fontSize:14,fontWeight:600,cursor:'pointer'}}>
-              Mark Incomplete
+              {isFromCoros(completion)?'Unlink COROS run (back to inbox)':'Mark Incomplete'}
             </button>
           )}
         </div>
