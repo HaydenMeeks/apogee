@@ -51,6 +51,16 @@ export function hmmToMins(v) {
   return String(parseInt(h) * 60 + (parseInt(m) || 0));
 }
 
+// Logged time → minutes. Handles "1:05:30" (h:mm:ss), "1:20" (h:mm), "52:10" (m:ss from COROS)
+// and a plain number of minutes ("60"). Two parts with a first part of 10+ is read as m:ss.
+export function timeToMins(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  const p = String(v).trim().split(':').map(x => parseFloat(x) || 0);
+  if (p.length === 3) return p[0] * 60 + p[1] + p[2] / 60;
+  if (p.length === 2) return p[0] >= 10 ? p[0] + p[1] / 60 : p[0] * 60 + p[1];
+  return p[0];
+}
+
 // Training load heatmap data
 export function buildHeatmapData(plan, completions) {
   if (!plan) return [];

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { wkRange, getCurWk, SESSION_TYPES } from '../utils.js';
+import { wkRange, getCurWk, SESSION_TYPES, timeToMins } from '../utils.js';
 import SessionDetail from './SessionDetail.jsx';
 import DayPlan from './DayPlan.jsx';
 import ActivityInbox from './ActivityInbox.jsx';
@@ -346,8 +346,7 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
       const c = completions[`${curWk}_${s.id}`];
       if (!c?.done) return;
       if (c?.time) {
-        const p = c.time.split(':');
-        prescribedEasyMins += p.length === 2 ? parseInt(p[0]) * 60 + parseInt(p[1]) : parseFloat(p[0]) || 0;
+        prescribedEasyMins += timeToMins(c.time);
       } else {
         const m = (s.target||'').match(/^(\d+)min/);
         if (m) prescribedEasyMins += parseInt(m[1]);
@@ -378,10 +377,10 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
       const m = (s.target||'').match(/~?(\d+)min/);
       if (m) logHrs += parseInt(m[1]) / 60;
     } else if (NON_RUN_TYPES.includes(s.type)) {
-      if (c?.time) { const p = c.time.split(':'); logHrs += p.length === 2 ? parseInt(p[0]) + parseInt(p[1])/60 : parseFloat(p[0])/60||0; }
+      if (c?.time) logHrs += timeToMins(c.time) / 60;
       else { const m = (s.target||'').match(/^(\d+)min/); if (m) logHrs += parseInt(m[1])/60; }
     } else {
-      if (c?.time) { const p = c.time.split(':'); logHrs += p.length === 2 ? parseInt(p[0]) + parseInt(p[1])/60 : parseFloat(p[0])||0; }
+      if (c?.time) logHrs += timeToMins(c.time) / 60;
       else { const m = (s.target||'').match(/^(\d+)min/); if (m) logHrs += parseInt(m[1])/60; }
       if (c?.dist) {
         const d = parseFloat(c.dist) || 0;
