@@ -268,3 +268,52 @@ export async function dismissActivityInDB(userId, id) {
     .eq('id', id);
   return !error;
 }
+
+// ── Extra sessions (runs on top of the plan) ────────────────────────────────
+// Stored in `activities` with assigned_session_id = 'extra' and the plan week index.
+export async function loadExtraActivities(userId, weekIdx) {
+  const { data, error } = await supabase
+    .from('activities')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('assigned_session_id', 'extra')
+    .eq('assigned_week', weekIdx)
+    .eq('dismissed', false)
+    .order('start_time', { ascending: true });
+  if (error || !data) return [];
+  return data;
+}
+
+export async function unassignActivityInDB(userId, id) {
+  const { error } = await supabase
+    .from('activities')
+    .update({ assigned_week: null, assigned_session_id: null })
+    .eq('user_id', userId)
+    .eq('id', id);
+  return !error;
+}
+
+export async function deleteManualActivityInDB(userId, id) {
+  const { error } = await supabase
+    .from('activities')
+    .delete()
+    .eq('user_id', userId)
+    .eq('id', id)
+    .eq('source', 'manual');
+  return !error;
+}
+
+export async function addManualExtraInDB(userId, { weekIdx, name, distanceKm, durationSec }) {
+  const { error } = await supabase.from('activities').insert({
+    user_id: userId,
+    source: 'manual',
+    source_id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
+    start_time: new Date().toISOString(),
+    distance_km: distanceKm || 0,
+    duration_sec: durationSec || 0,
+    name,
+    assigned_week: weekIdx,
+    assigned_session_id: 'extra',
+  });
+  return !error;
+}

@@ -36,7 +36,7 @@ export function suggest(activity, plan, completions) {
   return { wk, di, options: runs, best };
 }
 
-export default function ActivityInbox({ plan, user, completions, tickSession }) {
+export default function ActivityInbox({ onExtra, plan, user, completions, tickSession }) {
   const [items, setItems] = useState([]);
   const [picking, setPicking] = useState(null); // activity id showing the session picker
   const [busy, setBusy] = useState(null);
@@ -61,6 +61,16 @@ export default function ActivityInbox({ plan, user, completions, tickSession }) 
     const ok = await assignActivityInDB(user.id, a.id, wk, session.id);
     if (ok) setItems(prev => prev.filter(x => x.id !== a.id));
     setPicking(null); setBusy(null);
+  };
+
+  // Ran on top of the plan: keep it as an extra session for that week (counts toward km/hrs).
+  const markExtra = async (a, wk) => {
+    setBusy(a.id);
+    if (await assignActivityInDB(user.id, a.id, wk, 'extra')) {
+      setItems(prev => prev.filter(x => x.id !== a.id));
+      onExtra && onExtra(wk);
+    }
+    setBusy(null);
   };
 
   const ignore = async a => {
@@ -107,6 +117,7 @@ export default function ActivityInbox({ plan, user, completions, tickSession }) 
                     </button>
                   )}
                   {options.length > 0 && <button onClick={() => setPicking(a.id)} style={pill}>Other session</button>}
+                  {plan.weeks[wk] && <button disabled={busy === a.id} onClick={() => markExtra(a, wk)} style={pill}>+ Extra</button>}
                   <button disabled={busy === a.id} onClick={() => ignore(a)} style={{ ...pill, color: 'var(--muted)' }}>Ignore</button>
                 </div>
               )}

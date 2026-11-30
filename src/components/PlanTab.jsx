@@ -3,6 +3,7 @@ import { wkRange, getCurWk, SESSION_TYPES } from '../utils.js';
 import SessionDetail from './SessionDetail.jsx';
 import DayPlan from './DayPlan.jsx';
 import ActivityInbox from './ActivityInbox.jsx';
+import { loadExtraActivities, unassignActivityInDB, deleteManualActivityInDB, addManualExtraInDB } from '../supabase.js';
 
 // ── EASY MINUTES LOG MODAL ─────────────────────────────────────────────────
 function EasyMinutesModal({ week, weekIdx, easyTarget, easyLogs, prescribedMins, onLog, onDelete, onClose }) {
@@ -261,6 +262,11 @@ function KmBreakdownModal({ week, totalKm, breakdown, onClose }) {
 }
 
 // ── MAIN COMPONENT ─────────────────────────────────────────────────────────
+const fmtDur = sec => {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
+};
+
 export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, tickSession, untickSession, completeWorkout, saveGymLog, setPlanModal, history, setHistory, user, easyLogs, logEasyRun, deleteEasyLog, setWeekLayout, layoutSaveOk, applyProposal, goToRoster }) {
   const [detailSession, setDetailSession] = useState(null);
   const [celebrating, setCelebrating] = useState(false);
@@ -270,6 +276,16 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
   const [extraType, setExtraType] = useState('easy');
   const [extraTime, setExtraTime] = useState('');
   const [extraDist, setExtraDist] = useState('');
+  const [extras, setExtras] = useState([]);
+  const [extrasTick, setExtrasTick] = useState(0);
+  const refreshExtras = () => setExtrasTick(t => t + 1);
+
+  React.useEffect(() => {
+    let live = true;
+    if (!user) return;
+    loadExtraActivities(user.id, curWk).then(rows => { if (live) setExtras(rows); });
+    return () => { live = false; };
+  }, [user, curWk, extrasTick]);
 
   const prevDone = React.useRef(0);
   React.useEffect(() => {
@@ -373,6 +389,13 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
       }
     }
   });
+  // Extra sessions on top of the plan count toward the week's km and hours
+  extras.forEach(a => {
+    const d = Number(a.distance_km) || 0;
+    logKm += d;
+    logHrs += (a.duration_sec || 0) / 3600;
+    if (d > 0) kmBreakdown.push({ id: a.id, name: a.name || 'Extra run', km: d, time: fmtDur(a.duration_sec || 0), date: a.start_time, source: 'extra' });
+  });
   // For accumulated plans, also count easy logs toward hrs and km
   if (isAccumulated) {
     logHrs += totalEasyMins / 60;
@@ -396,20 +419,26 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
     { val:'hike', label:'Incline Hike' },
   ];
 
-  const logExtra = () => {
+  const logExtra = async () => {
     if (!extraTime) return;
     const mins = parseInt(extraTime);
     const tc = SESSION_TYPES[extraType] || SESSION_TYPES.easy;
-    const entry = {
-      id: Date.now(), type: 'run',
-      workout: `Extra — ${tc.label}`,
-      sessionType: extraType,
-      date: new Date().toISOString(),
-      time: `${Math.floor(mins/60)}:${String(mins%60).padStart(2,'0')}`,
-      dist: extraDist || '', notes: '',
-    };
-    setHistory(prev => [entry, ...prev]);
+    const ok = user && await addManualExtraInDB(user.id, {
+      weekIdx: curWk,
+      name: `Extra — ${tc.label}`,
+      distanceKm: parseFloat(extraDist) || 0,
+      durationSec: mins * 60,
+    });
+    if (ok) refreshExtras();
     setExtraLog(false); setExtraTime(''); setExtraDist('');
+  };
+
+  const removeExtra = async a => {
+    if (!user) return;
+    const ok = a.source === 'manual'
+      ? await deleteManualActivityInDB(user.id, a.id)   // typed in by hand: delete it
+      : await unassignActivityInDB(user.id, a.id);      // from COROS: send it back to the inbox
+    if (ok) setExtras(prev => prev.filter(x => x.id !== a.id));
   };
 
   // ── KPI CARDS ──────────────────────────────────────────────────────────
@@ -538,7 +567,7 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
       {w.coachNote&&<CoachNote note={w.coachNote}/>}
 
       {/* Runs synced from COROS waiting to be matched to a session */}
-      {Array.isArray(w.days) && <ActivityInbox plan={plan} user={user} completions={completions} tickSession={tickSession}/>}
+      {Array.isArray(w.days) && <ActivityInbox key={extrasTick} plan={plan} user={user} completions={completions} tickSession={tickSession} onExtra={refreshExtras}/>}
 
       {/* Sessions */}
       <div style={{padding:'0 12px'}}>
@@ -576,6 +605,25 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
           ))}
         </>}
         </>}
+
+        {/* Extra sessions — runs on top of the planned workouts */}
+        {extras.length > 0 && (
+          <div style={{marginTop:12}}>
+            <SectionLabel>Extra sessions ({extras.length})</SectionLabel>
+            {extras.map(a => (
+              <div key={a.id} style={{background:'var(--card)',border:'1px solid var(--green)',borderRadius:13,marginBottom:8,padding:'12px 15px',display:'flex',alignItems:'center',gap:11}}>
+                <div style={{width:24,height:24,borderRadius:'50%',flexShrink:0,background:'var(--green)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:700,color:'#0A0A0A'}}>+</div>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:15,fontWeight:700,color:'var(--text)'}}>{a.name || 'Extra run'}</div>
+                  <div style={{fontFamily:'Exo 2, sans-serif',fontSize:11,color:'var(--green)',marginTop:2}}>
+                    {new Date(a.start_time).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',timeZone:'Australia/Melbourne'})} · {fmtDur(a.duration_sec || 0)} · {(Number(a.distance_km)||0).toFixed(1)}km
+                  </div>
+                </div>
+                <button onClick={() => removeExtra(a)} title={a.source === 'manual' ? 'Delete' : 'Back to inbox'} style={{background:'transparent',border:'none',color:'var(--muted)',fontSize:18,cursor:'pointer',padding:4}}>×</button>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Log extra run — non-accumulated plans only */}
         {!isAccumulated && (
