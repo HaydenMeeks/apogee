@@ -268,7 +268,7 @@ const fmtDur = sec => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`;
 };
 
-export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, tickSession, untickSession, completeWorkout, saveGymLog, setPlanModal, history, setHistory, user, easyLogs, logEasyRun, deleteEasyLog, setWeekLayout, layoutSaveOk, applyProposal, goToRoster }) {
+export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, tickSession, untickSession, completeWorkout, saveGymLog, setPlanModal, history, setHistory, user, easyLogs, logEasyRun, deleteEasyLog, setWeekLayout, layoutSaveOk, applyProposal }) {
   const [detailSession, setDetailSession] = useState(null);
   const [celebrating, setCelebrating] = useState(false);
   const [showEasyModal, setShowEasyModal] = useState(false);
@@ -585,7 +585,6 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
             plan={plan}
             user={user}
             onApplyProposal={p => applyProposal && applyProposal(curWk, p)}
-            goToRoster={goToRoster}
           />
         ) : <>
         {runs.length>0&&<>

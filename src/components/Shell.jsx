@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { daysTo } from '../utils.js';
 import PlanTab from './PlanTab.jsx';
 import OverviewTab from './OverviewTab.jsx';
-import RosterTab from './RosterTab.jsx';
 import { StatsTab } from './Tabs.jsx';
 import PlanModal from './PlanModal.jsx';
 import CoachChat from './CoachChat.jsx';
@@ -10,7 +9,6 @@ import { signOut } from '../supabase.js';
 
 const NAV = [
   { id: 'plan',     label: 'Plan'     },
-  { id: 'roster',   label: 'Roster'   },
   { id: 'overview', label: 'Overview' },
   { id: 'stats',    label: 'Stats'    },
 ];
@@ -18,8 +16,6 @@ const NAV = [
 export default function Shell(props) {
   const { plan, completions, curWk, setCurWk, weekRatings, rateWeek, loadPlan, resetPlan, user, syncing, deleteHistoryEntry, theme, toggleTheme } = props;
   const [tab, setTab]         = useState('plan');
-  const [rosterWeek, setRosterWeek] = useState(null); // null = next week
-  const goToRoster = (wk) => { setRosterWeek(wk ?? null); setTab('roster'); };
   const [planModal, setPlanModal] = useState(false);
   const [coachOpen, setCoachOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -230,8 +226,7 @@ export default function Shell(props) {
       {/* ── MAIN CONTENT ── */}
       <div className="main-content" style={{ flex: 1 }}>
         <div style={{ paddingBottom: 24, paddingTop: 'calc(52px + env(safe-area-inset-top, 0px))' }} className="tab-content">
-          {tab === 'plan'     && <PlanTab     {...props} setPlanModal={setPlanModal} weekRatings={weekRatings} rateWeek={rateWeek} goToRoster={goToRoster}/>}
-          {tab === 'roster'   && <RosterTab   plan={plan} user={user} rosterWeek={rosterWeek} setRosterWeek={setRosterWeek}/>}
+          {tab === 'plan'     && <PlanTab     {...props} setPlanModal={setPlanModal} weekRatings={weekRatings} rateWeek={rateWeek}/>}
           {tab === 'overview' && <OverviewTab {...props}/>}
           {tab === 'stats'    && <StatsTab    {...props}/>}
         </div>

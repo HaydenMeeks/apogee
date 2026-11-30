@@ -58,7 +58,7 @@ Keep responses concise and practical. Plain text, no markdown headers. Be direct
 
 // "How's my week?" — quick suggestions for the week on screen.
 // layoutDays: 7 arrays of sessions in the order currently laid out; unassigned: sessions not placed.
-export async function askWeekCheck({ plan, wkIdx, layoutDays, unassigned, completions, shifts, proposal, lights }) {
+export async function askWeekCheck({ plan, wkIdx, layoutDays, unassigned, completions, proposal, lights }) {
   const start = new Date(plan.meta.startDate);
   start.setDate(start.getDate() + wkIdx * 7);
   const today = new Date();
@@ -83,7 +83,6 @@ You are doing a quick mid-week check of the week on screen.
 Reply with 1-3 short, specific lines starting with "• ". If the week is on track, say so in one line and add at most one tip. No preamble, no sign-off, no markdown.`;
 
   const user = `Week ${wkIdx + 1} (${plan.weeks[wkIdx]?.phase || ''}). Today is ${DAY_NAMES[Math.min(Math.max(dayIdx, 0), 6)]}.
-Shifts and commitments: ${shifts?.trim() || 'not given'}
 
 Current layout:
 ${days}

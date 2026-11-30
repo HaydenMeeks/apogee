@@ -45,7 +45,7 @@ function currentLayout(week) {
 
 const sameLayout = (a, b) => KEYS.every(k => a[k].length === b[k].length && a[k].every((id, i) => id === b[k][i]));
 
-export default function DayPlan({ week, wkIdx, startDate, completions, onOpenSession, onLayoutChange, saveOk, plan, user, onApplyProposal, goToRoster }) {
+export default function DayPlan({ week, wkIdx, startDate, completions, onOpenSession, onLayoutChange, saveOk, plan, user, onApplyProposal }) {
   const byId = useMemo(() => Object.fromEntries(week.sessions.map(s => [s.id, s])), [week]);
   const rec = useMemo(() => recommendedLayout(week), [week]);
   const [items, setItems] = useState(() => currentLayout(week));
@@ -120,7 +120,6 @@ export default function DayPlan({ week, wkIdx, startDate, completions, onOpenSes
         <WeekCoach plan={plan} wkIdx={wkIdx} user={user} layoutDays={daySessions}
           unassigned={items.un.map(id => byId[id]).filter(Boolean)} completions={completions}
           onApplyProposal={onApplyProposal || (() => {})}
-          goToRoster={goToRoster}
           lights={redCount ? `${redCount} red clash(es): ${[...evalRes.days, ...evalRes.gaps].flatMap(g => g.issues.filter(x => x.level === 'red').map(x => x.msg)).join(' ')}`
             : amberCount ? `no red clashes; ${amberCount} amber note(s)` : 'all green'} />
       )}
