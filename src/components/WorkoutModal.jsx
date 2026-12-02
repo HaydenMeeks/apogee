@@ -20,19 +20,19 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
     ]))
   );
 
-  const [activeEx, setActiveEx] = useState(0);
+  const [activeGroup, setActiveGroup] = useState(0);
   const [restTimer, setRestTimer] = useState(null);
   const [restTotal, setRestTotal] = useState(null);
   const [restActive, setRestActive] = useState(false);
   const restEndTime = useRef(null);
   const [historyEx, setHistoryEx] = useState(null);
-  const [showVideo, setShowVideo] = useState(false);
+  const [showVideo, setShowVideo] = useState(null); // exercise index whose demo is open
   const [showSummary, setShowSummary] = useState(false);
   const [showIncompletePrompt, setShowIncompletePrompt] = useState(false);
   const [historyData, setHistoryData] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const timerRef = useRef(null);
-  const [activeField, setActiveField] = useState(null); // { setIdx, field: 'reps'|'kg' }
+  const [activeField, setActiveField] = useState(null); // { exIdx, setIdx, field: 'reps'|'kg' }
 
   // ── LOAD SUGGESTIONS (from your last session of each lift) ────────────────
   // Pre-fills empty weight boxes; anything you've already typed is left alone.
@@ -155,16 +155,41 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
 
   function finishWorkout() { setShowSummary(false); onComplete(logs); }
 
-  const ex = exercises[activeEx];
-  const exLog = logs[activeEx] || [];
-  function goToEx(i) { setActiveEx(i); setShowVideo(false); setActiveField(null); }
+  // ── GROUPS: supersets and circuits share one page ──────────────────────
+  // Consecutive exercises marked "superset" (in rest, or ex.superset) form one group.
+  // A Johnston ME session is one circuit: all exercises back-to-back, rest between rounds.
+  const groups = (() => {
+    if (isME) return [exercises.map((_, i) => i)];
+    const out = [];
+    exercises.forEach((e, i) => {
+      const ss = e.superset || (/superset/i.test(String(e.rest || '')) ? '_ss' : null);
+      const prev = out[out.length - 1];
+      const prevEx = prev ? exercises[prev[prev.length - 1]] : null;
+      const prevSs = prevEx ? (prevEx.superset || (/superset/i.test(String(prevEx.rest || '')) ? '_ss' : null)) : null;
+      if (ss && prev && prevSs === ss) prev.push(i); else out.push([i]);
+    });
+    return out;
+  })();
+  const group = groups[activeGroup] || [0];
+  const isGroup = group.length > 1;
+  const LETTERS = 'ABCDEFGHIJ';
+  // Supersets are lettered in order (A, B…), exercises within them numbered (A1, A2).
+  const ssLetter = gi => LETTERS[groups.slice(0, gi).filter(g => g.length > 1).length] || '';
+  const labelOf = exIdx => {
+    const gi = groups.findIndex(g => g.includes(exIdx));
+    const g = groups[gi];
+    return g && g.length > 1 ? `${ssLetter(gi)}${g.indexOf(exIdx) + 1}` : '';
+  };
+  const groupRest = g => exercises[g[g.length - 1]]?.rest || '90sec';
+
+  function goToGroup(gi) { setActiveGroup(gi); setShowVideo(null); setActiveField(null); }
 
   // ── KEYPAD HELPERS ───────────────────────────────────────────────────────
-  const activeValue = activeField ? (logs[activeEx]?.[activeField.setIdx]?.[activeField.field] ?? '') : '';
+  const activeValue = activeField ? (logs[activeField.exIdx]?.[activeField.setIdx]?.[activeField.field] ?? '') : '';
 
   function handleKeypadChange(val) {
     if (!activeField) return;
-    updateSet(activeField.setIdx, activeField.field, val);
+    updateSet(activeField.exIdx, activeField.setIdx, activeField.field, val);
   }
 
   function handleKeypadPress(key) {
@@ -183,41 +208,47 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
     }
   }
 
+  // Field order on the page: round by round, each exercise in the group, reps then kg.
+  function pageFields() {
+    const fields = [];
+    const rounds = Math.max(...group.map(i => (logs[i] || []).length));
+    for (let r = 0; r < rounds; r++) {
+      group.forEach(i => {
+        if ((logs[i] || [])[r]) {
+          fields.push({ exIdx: i, setIdx: r, field: 'reps' });
+          fields.push({ exIdx: i, setIdx: r, field: 'kg' });
+        }
+      });
+    }
+    return fields;
+  }
+  const sameField = (a, b) => a && b && a.exIdx === b.exIdx && a.setIdx === b.setIdx && a.field === b.field;
+
   function handleKeypadNext() {
     if (!activeField) return;
-    const fields = [];
-    (logs[activeEx] || []).forEach((_, si) => {
-      fields.push({ setIdx: si, field: 'reps' });
-      fields.push({ setIdx: si, field: 'kg' });
-    });
-    const idx = fields.findIndex(f => f.setIdx === activeField.setIdx && f.field === activeField.field);
-    if (idx < fields.length - 1) setActiveField(fields[idx + 1]);
-    else setActiveField(null);
+    const fields = pageFields();
+    const idx = fields.findIndex(f => sameField(f, activeField));
+    setActiveField(idx < fields.length - 1 ? fields[idx + 1] : null);
   }
 
   function isLastField() {
     if (!activeField) return false;
-    const fields = [];
-    (logs[activeEx] || []).forEach((_, si) => {
-      fields.push({ setIdx: si, field: 'reps' });
-      fields.push({ setIdx: si, field: 'kg' });
-    });
-    const idx = fields.findIndex(f => f.setIdx === activeField.setIdx && f.field === activeField.field);
-    return idx === fields.length - 1;
+    const fields = pageFields();
+    return fields.findIndex(f => sameField(f, activeField)) === fields.length - 1;
   }
   const allDone = exercises.every((_, i) => logs[i]?.every(l => l.done));
 
-  // Editing a set carries the value down to every later set that still matches the
-  // old value (or is empty) and isn't ticked. It stops at the first set you've
-  // changed yourself, so a drop set or a heavier last set is never overwritten.
-  function updateSet(setIdx, field, val) {
+  // Editing a set carries the value down to every later set of the same exercise that
+  // still matches the old value (or is empty) and isn't ticked. It stops at the first
+  // set you've changed yourself, so a drop set or a heavier last set is never overwritten.
+  function updateSet(exIdx, setIdx, field, val) {
     setLogs(prev => {
-      const exLogs = prev[activeEx];
+      const exLogs = prev[exIdx];
       const oldVal = exLogs[setIdx][field];
       let carrying = true;
       return {
         ...prev,
-        [activeEx]: exLogs.map((l, si) => {
+        [exIdx]: exLogs.map((l, si) => {
           if (si < setIdx) return l;
           if (si === setIdx) return { ...l, [field]: val };
           if (carrying && !l.done && (l[field] === oldVal || l[field] === '')) return { ...l, [field]: val };
@@ -228,12 +259,17 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
     });
   }
 
-  function tickSet(setIdx) {
-    setLogs(prev => ({
-      ...prev,
-      [activeEx]: prev[activeEx].map((l, si) => si === setIdx ? { ...l, done: !l.done } : l)
-    }));
-    if (!exLog[setIdx].done && ex?.rest) startRest(ex.rest);
+  // Ticking a set: single exercise → rest straight away.
+  // Superset/circuit → rest only once every exercise in that round is ticked.
+  function tickSet(exIdx, setIdx) {
+    const wasDone = logs[exIdx][setIdx].done;
+    const next = { ...logs, [exIdx]: logs[exIdx].map((l, si) => si === setIdx ? { ...l, done: !l.done } : l) };
+    setLogs(next);
+    if (wasDone) return;
+    const g = groups.find(gr => gr.includes(exIdx)) || [exIdx];
+    if (g.length === 1) { if (exercises[exIdx]?.rest) startRest(exercises[exIdx].rest); return; }
+    const roundDone = g.every(i => !next[i]?.[setIdx] || next[i][setIdx].done);
+    if (roundDone) startRest(groupRest(g));
   }
 
   // ── REST TIMER FULL SCREEN ───────────────────────────────────────────────
@@ -335,205 +371,212 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
         }}>✕</button>
       </div>
 
-      {/* ── EXERCISE NAV PILLS ── */}
+      {/* ── GROUP NAV PILLS ── */}
       <div style={{
         flexShrink: 0, display: 'flex', gap: 6, padding: '10px 16px',
         overflowX: 'auto', scrollbarWidth: 'none',
         background: 'var(--surface)', borderBottom: '1px solid var(--border)',
       }}>
-        {exercises.map((e, i) => {
-          const done = logs[i]?.every(l => l.done);
-          const partial = logs[i]?.some(l => l.done) && !done;
+        {groups.map((g, gi) => {
+          const done = g.every(i => logs[i]?.every(l => l.done));
+          const partial = !done && g.some(i => logs[i]?.some(l => l.done));
+          const on = gi === activeGroup;
           return (
-            <button key={i} onClick={() => goToEx(i)} style={{
+            <button key={gi} onClick={() => goToGroup(gi)} style={{
               flexShrink: 0, padding: '5px 10px', borderRadius: 20,
-              border: `1px solid ${i === activeEx ? 'var(--green)' : 'var(--border)'}`,
-              background: done ? 'var(--green)' : i === activeEx ? 'rgba(0,196,106,0.15)' : 'var(--card)',
-              color: done ? '#0A0A0A' : i === activeEx ? 'var(--green)' : 'var(--muted)',
+              border: `1px solid ${on ? 'var(--green)' : 'var(--border)'}`,
+              background: done ? 'var(--green)' : on ? 'rgba(0,196,106,0.15)' : 'var(--card)',
+              color: done ? '#0A0A0A' : on ? 'var(--green)' : 'var(--muted)',
               fontFamily: 'Exo 2, sans-serif', fontSize: 10, letterSpacing: 1,
               cursor: 'pointer', fontWeight: 700,
             }}>
-              {done ? '✓' : partial ? '…' : String(i+1).padStart(2,'0')}
+              {done ? '✓' : partial ? '…' : g.length > 1 ? (isME ? 'CIRCUIT' : `${ssLetter(gi)}1+${ssLetter(gi)}2`) : String(gi + 1).padStart(2, '0')}
             </button>
           );
         })}
       </div>
 
-      {/* ── ACTIVE EXERCISE ── */}
+      {/* ── ACTIVE PAGE ── */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '14px 16px 24px', paddingBottom: activeField ? '320px' : '24px' }}>
 
-        {/* Exercise header */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 4 }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontFamily: 'Archivo Black, sans-serif', fontSize: 20, color: 'var(--text)', lineHeight: 1.2 }}>
-              {ex?.name}
-            </div>
-            <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: 'var(--green)', marginTop: 3 }}>
-              {isME
-                ? `${ex?.sets} sets · ${ex?.reps} · ${ex?.rest} rest`
-                : `${ex?.sets} × ${ex?.reps}${ex?.rpe ? ` · RPE ${ex.rpe}` : ''} · rest ${ex?.rest}`
-              }
-            </div>
-            {suggestions[activeEx] && (
-              <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 5 }}>
-                {suggestions[activeEx].note} → <b style={{ color: 'var(--text)' }}>{suggestions[activeEx].kg}kg today</b>
-              </div>
-            )}
+        {isGroup && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+            <span style={{ background: 'var(--green)', color: '#0A0A0A', borderRadius: 5, padding: '2px 8px', fontFamily: 'Exo 2, sans-serif', fontSize: 10, fontWeight: 800, letterSpacing: 2 }}>
+              {isME ? 'CIRCUIT' : 'SUPERSET'}
+            </span>
+            <span style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 11, color: 'var(--muted)' }}>
+              {isME ? 'All exercises back-to-back' : 'Alternate'} · rest {String(groupRest(group)).replace(/\s*\(superset\)/i, '')} after each round
+            </span>
           </div>
-          <button onClick={() => openHistory(ex?.name)} style={{
-            width: 36, height: 36, borderRadius: 8, flexShrink: 0, marginLeft: 8,
-            background: 'var(--card)', border: '1px solid var(--border)',
-            color: 'var(--muted)', fontSize: 14, cursor: 'pointer',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>📋</button>
-        </div>
+        )}
 
-        {/* Video toggle */}
-        {ex?.videoUrl && (()=>{
-          const videoId = ex.videoUrl.match(/[?&]v=([^&]+)|youtu\.be\/([^?&]+)/)?.slice(1).find(Boolean);
-          if (!videoId) return null;
+        {/* Exercise headers (one per exercise on this page) */}
+        {group.map(i => {
+          const e = exercises[i];
+          const videoId = e?.videoUrl?.match(/[?&]v=([^&]+)|youtu\.be\/([^?&]+)/)?.slice(1).find(Boolean);
+          const lbl = labelOf(i);
           return (
-            <div style={{ marginBottom: 12 }}>
-              <button onClick={() => setShowVideo(v => !v)} style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                background: showVideo ? 'rgba(0,196,106,0.15)' : 'var(--card)',
-                border: `1px solid ${showVideo ? 'var(--green)' : 'var(--border)'}`,
-                borderRadius: 8, padding: '6px 12px',
-                color: showVideo ? 'var(--green)' : 'var(--muted)',
-                fontFamily: 'Exo 2, sans-serif', fontSize: 10, letterSpacing: 1, cursor: 'pointer',
-              }}>
-                {showVideo ? '▼ HIDE VIDEO' : '▶ WATCH DEMO'}
-              </button>
-              {showVideo && (
-                <div style={{
-                  position: 'relative', width: '100%', paddingBottom: '56.25%',
-                  borderRadius: 10, overflow: 'hidden', marginTop: 8, background: '#000',
-                }}>
-                  <iframe
-                    src={`https://www.youtube.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1&autoplay=1`}
-                    style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 'none' }}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen title={ex.name}
-                  />
+            <div key={i} style={{ marginBottom: isGroup ? 12 : 4, ...(isGroup ? { background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' } : {}) }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontFamily: 'Archivo Black, sans-serif', fontSize: isGroup ? 16 : 20, color: 'var(--text)', lineHeight: 1.2 }}>
+                    {lbl && <span style={{ color: 'var(--green)', marginRight: 6 }}>{lbl}</span>}{e?.name}
+                  </div>
+                  <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: 'var(--green)', marginTop: 3 }}>
+                    {isME
+                      ? `${e?.sets} rounds · ${e?.reps}`
+                      : `${e?.sets} × ${e?.reps}${e?.rpe && e.rpe !== '—' ? ` · RPE ${e.rpe}` : ''}${isGroup ? '' : ` · rest ${e?.rest}`}`}
+                  </div>
+                  {suggestions[i] && (
+                    <div style={{ fontSize: 12, color: 'var(--text2)', marginTop: 5 }}>
+                      {suggestions[i].note} → <b style={{ color: 'var(--text)' }}>{suggestions[i].kg}kg today</b>
+                    </div>
+                  )}
                 </div>
+                <button onClick={() => openHistory(e?.name)} style={{
+                  width: 36, height: 36, borderRadius: 8, flexShrink: 0, marginLeft: 8,
+                  background: 'var(--surface)', border: '1px solid var(--border)',
+                  color: 'var(--muted)', fontSize: 14, cursor: 'pointer',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                }}>📋</button>
+              </div>
+
+              {videoId && (
+                <div style={{ marginTop: 8 }}>
+                  <button onClick={() => setShowVideo(v => v === i ? null : i)} style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                    background: showVideo === i ? 'rgba(0,196,106,0.15)' : 'var(--surface)',
+                    border: `1px solid ${showVideo === i ? 'var(--green)' : 'var(--border)'}`,
+                    borderRadius: 8, padding: '6px 12px',
+                    color: showVideo === i ? 'var(--green)' : 'var(--muted)',
+                    fontFamily: 'Exo 2, sans-serif', fontSize: 10, letterSpacing: 1, cursor: 'pointer',
+                  }}>
+                    {showVideo === i ? '▼ HIDE VIDEO' : '▶ WATCH DEMO'}
+                  </button>
+                  {showVideo === i && (
+                    <div style={{ position: 'relative', width: '100%', paddingBottom: '56.25%', borderRadius: 10, overflow: 'hidden', marginTop: 8, background: '#000' }}>
+                      <iframe
+                        src={`https://www.youtube.com/embed/${videoId}?playsinline=1&rel=0&modestbranding=1&autoplay=1`}
+                        style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', border: 'none' }}
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen title={e.name}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {e?.coaching && (
+                isGroup ? (
+                  <div style={{ fontSize: 12, color: 'var(--text2)', lineHeight: 1.5, marginTop: 8 }}>{e.coaching}</div>
+                ) : (
+                  <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 10, margin: '12px 0 10px', overflow: 'hidden' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px', background: 'rgba(0,196,106,0.08)', borderBottom: '1px solid rgba(0,196,106,0.12)' }}>
+                      <span style={{ fontFamily: 'Exo 2, sans-serif', fontWeight: 700, fontSize: 10, color: 'var(--green)', letterSpacing: 3 }}>COACH</span>
+                      <div style={{ width: 4, height: 4, borderRadius: '50%', background: 'var(--green)', opacity: 0.4 }}/>
+                      <span style={{ fontFamily: 'Exo 2, sans-serif', fontWeight: 600, fontSize: 10, color: 'rgba(0,196,106,0.5)', letterSpacing: 2 }}>CUE</span>
+                    </div>
+                    <div style={{ padding: '10px 12px', fontSize: 13, color: 'var(--text2)', lineHeight: 1.6 }}>{e.coaching}</div>
+                  </div>
+                )
               )}
             </div>
           );
-        })()}
+        })}
 
-        {/* Coaching cue */}
-        {ex?.coaching && (
-          <div style={{
-            background: 'var(--card)', border: '1px solid var(--border)',
-            borderRadius: 10, marginBottom: 14, overflow: 'hidden',
-          }}>
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px',
-              background: 'rgba(0,196,106,0.08)', borderBottom: '1px solid rgba(0,196,106,0.12)',
-            }}>
-              <span style={{ fontFamily: 'Exo 2, sans-serif', fontWeight: 700, fontSize: 10, color: 'var(--green)', letterSpacing: 3 }}>COACH</span>
-              <div style={{ width: 4, height: 4, borderRadius: '50%', background: 'var(--green)', opacity: 0.4 }}/>
-              <span style={{ fontFamily: 'Exo 2, sans-serif', fontWeight: 600, fontSize: 10, color: 'rgba(0,196,106,0.5)', letterSpacing: 2 }}>CUE</span>
-            </div>
-            <div style={{ padding: '10px 12px', fontSize: 13, color: 'var(--text2)', lineHeight: 1.6 }}>
-              {ex.coaching}
-            </div>
-          </div>
-        )}
-
-        {/* Sets */}
-        {isME ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {exLog.map((l, si) => (
-              <button key={si} onClick={() => tickSet(si)} style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                background: l.done ? 'rgba(0,196,106,0.12)' : 'var(--card)',
-                border: `2px solid ${l.done ? 'var(--green)' : 'var(--border)'}`,
-                borderRadius: 12, padding: '14px 16px', cursor: 'pointer',
-                transition: 'all 0.2s', width: '100%',
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{
-                    width: 32, height: 32, borderRadius: '50%',
-                    background: l.done ? 'var(--green)' : 'var(--surface)',
+        {/* Sets — round by round. A superset shows A1 then A2 inside each round. */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {Array.from({ length: Math.max(...group.map(i => (logs[i] || []).length)) }, (_, r) => (
+            <div key={r} style={isGroup ? { border: '1px solid var(--border)', borderRadius: 12, padding: 8, display: 'flex', flexDirection: 'column', gap: 6 } : { display: 'contents' }}>
+              {isGroup && (
+                <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: group.every(i => !logs[i]?.[r] || logs[i][r].done) ? 'var(--green)' : 'var(--muted)', letterSpacing: 2, padding: '0 4px' }}>
+                  ROUND {r + 1}{group.every(i => !logs[i]?.[r] || logs[i][r].done) ? ' ✓' : ''}
+                </div>
+              )}
+              {group.map(i => {
+                const l = logs[i]?.[r];
+                if (!l) return null;
+                const e = exercises[i];
+                const lbl = labelOf(i);
+                if (isME) return (
+                  <button key={i} onClick={() => tickSet(i, r)} style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    background: l.done ? 'rgba(0,196,106,0.12)' : 'var(--card)',
                     border: `2px solid ${l.done ? 'var(--green)' : 'var(--border)'}`,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 14, color: l.done ? '#0A0A0A' : 'var(--muted)', flexShrink: 0,
+                    borderRadius: 10, padding: '11px 12px', cursor: 'pointer', width: '100%', textAlign: 'left',
                   }}>
-                    {l.done ? '✓' : si+1}
-                  </div>
-                  <div style={{ textAlign: 'left' }}>
-                    <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 13, color: l.done ? 'var(--green)' : 'var(--text)', fontWeight: 700 }}>
-                      SET {si+1}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div style={{
+                        width: 28, height: 28, borderRadius: '50%', flexShrink: 0,
+                        background: l.done ? 'var(--green)' : 'var(--surface)', border: `2px solid ${l.done ? 'var(--green)' : 'var(--border)'}`,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, color: l.done ? '#0A0A0A' : 'var(--muted)',
+                      }}>{l.done ? '✓' : lbl.slice(1) || r + 1}</div>
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 700, color: l.done ? 'var(--green)' : 'var(--text)' }}>{e.name}</div>
+                        <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: 'var(--muted)', marginTop: 2 }}>{e.reps}</div>
+                      </div>
                     </div>
-                    <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: 'var(--muted)', marginTop: 2 }}>
-                      {ex?.reps} · rest {ex?.rest}
+                  </button>
+                );
+                const on = f => activeField && activeField.exIdx === i && activeField.setIdx === r && activeField.field === f;
+                return (
+                  <div key={i} style={{
+                    display: 'grid', gridTemplateColumns: '40px 1fr 1fr 44px',
+                    gap: 8, alignItems: 'center',
+                    background: l.done ? 'rgba(0,196,106,0.08)' : 'var(--card)',
+                    border: `1px solid ${l.done ? 'rgba(0,196,106,0.3)' : 'var(--border)'}`,
+                    borderRadius: 10, padding: '10px 12px', transition: 'background 0.2s',
+                  }}>
+                    <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: lbl ? 'var(--green)' : 'var(--muted)', textAlign: 'center', lineHeight: 1.3, fontWeight: lbl ? 800 : 400 }}>
+                      {lbl ? <>{lbl}<br/><span style={{ color: 'var(--muted)', fontWeight: 400 }}>{e.name.split(' ').slice(-1)[0]}</span></> : <>Set<br/>{r + 1}</>}
                     </div>
+                    <div>
+                      <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: 'var(--muted)', marginBottom: 3 }}>REPS</div>
+                      <button onClick={() => setActiveField({ exIdx: i, setIdx: r, field: 'reps' })} style={{
+                        width: '100%', minHeight: 40,
+                        background: on('reps') ? 'rgba(0,196,106,0.12)' : 'var(--surface)',
+                        border: `1px solid ${on('reps') ? 'var(--green)' : 'var(--border)'}`,
+                        borderRadius: 6, color: l.reps ? 'var(--text)' : 'var(--muted)',
+                        fontSize: 15, fontFamily: 'Exo 2, sans-serif', padding: '6px 8px', textAlign: 'center', cursor: 'pointer',
+                      }}>{l.reps || '—'}</button>
+                    </div>
+                    <div>
+                      <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: 'var(--muted)', marginBottom: 3 }}>KG</div>
+                      <button onClick={() => setActiveField({ exIdx: i, setIdx: r, field: 'kg' })} style={{
+                        width: '100%', minHeight: 40,
+                        background: on('kg') ? 'rgba(0,196,106,0.12)' : 'var(--surface)',
+                        border: `1px solid ${on('kg') ? 'var(--green)' : 'var(--border)'}`,
+                        borderRadius: 6, color: l.kg ? 'var(--text)' : 'var(--muted)',
+                        fontSize: 15, fontFamily: 'Exo 2, sans-serif', padding: '6px 8px', textAlign: 'center', cursor: 'pointer',
+                      }}>{l.kg || '—'}</button>
+                    </div>
+                    <button onClick={() => tickSet(i, r)} style={{
+                      width: 44, height: 44, borderRadius: 10,
+                      background: l.done ? 'var(--green)' : 'var(--surface)',
+                      border: `2px solid ${l.done ? 'var(--green)' : 'var(--border)'}`,
+                      color: l.done ? '#0A0A0A' : 'var(--muted)',
+                      fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    }}>✓</button>
                   </div>
-                </div>
-                <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: l.done ? 'var(--green)' : 'var(--muted)', letterSpacing: 1 }}>
-                  {l.done ? 'DONE' : 'TAP WHEN COMPLETE'}
-                </div>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {exLog.map((l, si) => (
-              <div key={si} style={{
-                display: 'grid', gridTemplateColumns: '36px 1fr 1fr 44px',
-                gap: 8, alignItems: 'center',
-                background: l.done ? 'rgba(0,196,106,0.08)' : 'var(--card)',
-                border: `1px solid ${l.done ? 'rgba(0,196,106,0.3)' : 'var(--border)'}`,
-                borderRadius: 10, padding: '10px 12px', transition: 'background 0.2s',
-              }}>
-                <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: 'var(--muted)', textAlign: 'center', lineHeight: 1.3 }}>
-                  Set<br/>{si+1}
-                </div>
-                <div>
-                  <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: 'var(--muted)', marginBottom: 3 }}>REPS</div>
-                  <button onClick={() => setActiveField({ setIdx: si, field: 'reps' })} style={{
-                    width: '100%', minHeight: 40,
-                    background: activeField?.setIdx === si && activeField?.field === 'reps' ? 'rgba(0,196,106,0.12)' : 'var(--surface)',
-                    border: `1px solid ${activeField?.setIdx === si && activeField?.field === 'reps' ? 'var(--green)' : 'var(--border)'}`,
-                    borderRadius: 6, color: l.reps ? 'var(--text)' : 'var(--muted)',
-                    fontSize: 15, fontFamily: 'Exo 2, sans-serif', padding: '6px 8px', textAlign: 'center', cursor: 'pointer',
-                  }}>{l.reps || '—'}</button>
-                </div>
-                <div>
-                  <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 10, color: 'var(--muted)', marginBottom: 3 }}>KG</div>
-                  <button onClick={() => setActiveField({ setIdx: si, field: 'kg' })} style={{
-                    width: '100%', minHeight: 40,
-                    background: activeField?.setIdx === si && activeField?.field === 'kg' ? 'rgba(0,196,106,0.12)' : 'var(--surface)',
-                    border: `1px solid ${activeField?.setIdx === si && activeField?.field === 'kg' ? 'var(--green)' : 'var(--border)'}`,
-                    borderRadius: 6, color: l.kg ? 'var(--text)' : 'var(--muted)',
-                    fontSize: 15, fontFamily: 'Exo 2, sans-serif', padding: '6px 8px', textAlign: 'center', cursor: 'pointer',
-                  }}>{l.kg || '—'}</button>
-                </div>
-                <button onClick={() => tickSet(si)} style={{
-                  width: 44, height: 44, borderRadius: 10,
-                  background: l.done ? 'var(--green)' : 'var(--surface)',
-                  border: `2px solid ${l.done ? 'var(--green)' : 'var(--border)'}`,
-                  color: l.done ? '#0A0A0A' : 'var(--muted)',
-                  fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>✓</button>
-              </div>
-            ))}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          ))}
+        </div>
 
         {/* Manual rest button */}
-        {!isME && !restActive && (
-          <button onClick={() => startRest(ex?.rest || '90sec')} style={{
+        {!restActive && (
+          <button onClick={() => startRest(groupRest(group))} style={{
             marginTop: 14, width: '100%', background: 'var(--card)',
             border: '1px solid var(--border)', borderRadius: 10, padding: '10px',
             color: 'var(--muted)', fontFamily: 'Exo 2, sans-serif', fontSize: 10,
             letterSpacing: 1, cursor: 'pointer',
           }}>
-            START REST TIMER · {ex?.rest}
+            START REST TIMER · {String(groupRest(group)).replace(/\s*\(superset\)/i, '')}
           </button>
         )}
       </div>
+
 
       {/* ── FOOTER CTA ── */}
       <div style={{
@@ -541,8 +584,8 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
         paddingBottom: 'calc(12px + env(safe-area-inset-bottom, 8px))',
         background: 'var(--bg)', borderTop: '1px solid var(--border)', display: 'flex', gap: 8,
       }}>
-        {activeEx < exercises.length - 1 && (
-          <button onClick={() => goToEx(activeEx+1)} style={{
+        {activeGroup < groups.length - 1 && (
+          <button onClick={() => goToGroup(activeGroup+1)} style={{
             flex: 1, background: 'var(--card)', border: '1px solid var(--border)',
             borderRadius: 13, padding: 16, color: 'var(--text)', fontSize: 14,
             fontWeight: 600, cursor: 'pointer',
@@ -569,7 +612,7 @@ export default function WorkoutModal({ session, wkIdx, gymLog, onClose, onComple
           {/* Label + current value */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, padding: '0 4px' }}>
             <div style={{ fontFamily: 'Exo 2, sans-serif', fontSize: 11, color: 'var(--green)', letterSpacing: 2 }}>
-              SET {activeField.setIdx + 1} · {activeField.field.toUpperCase()}
+              {labelOf(activeField.exIdx) ? `${labelOf(activeField.exIdx)} · ` : ''}SET {activeField.setIdx + 1} · {activeField.field.toUpperCase()}
             </div>
             <div style={{ fontFamily: 'Archivo Black, sans-serif', fontSize: 28, color: activeValue ? 'var(--text)' : 'var(--muted)' }}>
               {activeValue || '—'}
