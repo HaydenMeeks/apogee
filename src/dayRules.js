@@ -95,11 +95,14 @@ export function scoreWeek(days) {
 }
 
 // Best single swap of two days' contents that lowers the score. Returns {i, j, label} or null.
-export function suggestSwap(days) {
+// locked[i] = true for days that can't move any more (in the past, or already done).
+export function suggestSwap(days, locked = []) {
   const base = scoreWeek(days);
   let best = null;
   for (let i = 0; i < days.length; i++) {
+    if (locked[i]) continue;
     for (let j = i + 1; j < days.length; j++) {
+      if (locked[j]) continue;
       const t = [...days];
       [t[i], t[j]] = [t[j], t[i]];
       const sc = scoreWeek(t);

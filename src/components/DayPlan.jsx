@@ -58,10 +58,18 @@ export default function DayPlan({ week, wkIdx, startDate, completions, onOpenSes
   const customised = !sameLayout(items, rec);
   const daySessions = KEYS.slice(0, 7).map(k => items[k].map(id => byId[id]).filter(Boolean));
   const evalRes = evaluateWeek(daySessions);
-  const anyRed = [...evalRes.days, ...evalRes.gaps].some(g => g.level === 'red');
-  const swap = anyRed ? suggestSwap(daySessions) : null;
-  const redCount = [...evalRes.days, ...evalRes.gaps].filter(g => g.level === 'red').length;
-  const amberCount = [...evalRes.days, ...evalRes.gaps].filter(g => g.level === 'amber').length + evalRes.week.length;
+  // A day is locked once it's in the past or everything on it is done: it can't be reshuffled,
+  // so clashes that only involve locked days aren't counted and swaps never touch them.
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const locked = daySessions.map((ss, i) => {
+    const d = new Date(`${startDate}T00:00:00`); d.setDate(d.getDate() + wkIdx * 7 + i);
+    return d < today || (ss.length > 0 && ss.every(s => completions[`${wkIdx}_${s.id}`]?.done));
+  });
+  const live = [...evalRes.days.filter((_, i) => !locked[i]), ...evalRes.gaps.filter((_, i) => !(locked[i] && locked[i + 1]))];
+  const anyRed = live.some(g => g.level === 'red');
+  const swap = anyRed ? suggestSwap(daySessions, locked) : null;
+  const redCount = live.filter(g => g.level === 'red').length;
+  const amberCount = live.filter(g => g.level === 'amber').length + (locked.every(Boolean) ? 0 : evalRes.week.length);
 
   const weekEnd = new Date(startDate); weekEnd.setDate(weekEnd.getDate() + wkIdx * 7 + 7);
   const weekOver = new Date() >= weekEnd;
