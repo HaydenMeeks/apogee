@@ -4,6 +4,7 @@ import SessionDetail from './SessionDetail.jsx';
 import DayPlan from './DayPlan.jsx';
 import ActivityInbox from './ActivityInbox.jsx';
 import CorosTag, { isFromCoros } from './CorosTag.jsx';
+import { suggestTopUp } from '../volumeTopUp.js';
 import { loadExtraActivities, unassignActivityInDB, deleteManualActivityInDB, addManualExtraInDB } from '../supabase.js';
 
 // ── EASY MINUTES LOG MODAL ─────────────────────────────────────────────────
@@ -568,6 +569,16 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
       {/* Coach note */}
       {w.coachNote&&<CoachNote note={w.coachNote}/>}
 
+      {/* Behind on km? Suggest small bumps to the easy/long runs still to come */}
+      {isCurrent && !isAccumulated && applyProposal && (
+        <TopUpCard
+          key={curWk}
+          wkIdx={curWk}
+          suggestion={suggestTopUp(w, logKm, id => !!completions[`${curWk}_${id}`]?.done)}
+          onApply={edits => applyProposal(curWk, { session_edits: edits })}
+        />
+      )}
+
       {/* Runs synced from COROS waiting to be matched to a session */}
       {Array.isArray(w.days) && <ActivityInbox key={extrasTick} plan={plan} user={user} completions={completions} tickSession={tickSession} untickSession={untickSession} onExtra={refreshExtras}/>}
 
@@ -685,6 +696,55 @@ export default function PlanTab({ plan, completions, gymLogs, curWk, setCurWk, t
           onClose={() => setShowKmModal(false)}
         />
       )}
+    </div>
+  );
+}
+
+function TopUpCard({ wkIdx, suggestion, onApply }) {
+  const hideKey = `apogee_topup_hidden_${wkIdx}`;
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(hideKey) === '1'; } catch { return false; } });
+  const [applied, setApplied] = useState(false);
+  if (hidden || !suggestion) {
+    if (!applied) return null;
+    return (
+      <div style={{margin:'0 12px 12px',padding:'10px 13px',background:'var(--gd)',border:'1px solid var(--green)',borderRadius:10,fontFamily:'Exo 2, sans-serif',fontSize:12,color:'var(--green)'}}>
+        Sessions updated ✓
+      </div>
+    );
+  }
+  const { targetKm, doneKm, projected, newProjected, changes, untouched } = suggestion;
+  const keep = () => { try { localStorage.setItem(hideKey, '1'); } catch { /* ignore */ } setHidden(true); };
+  const apply = () => {
+    onApply(Object.fromEntries(changes.map(c => [c.id, c.edit])));
+    setApplied(true);
+  };
+  return (
+    <div style={{margin:'0 12px 12px',background:'var(--card)',border:'1px solid var(--border)',borderRadius:10,overflow:'hidden'}}>
+      <div style={{padding:'7px 13px',background:'rgba(59,130,246,0.08)',borderBottom:'1px solid rgba(59,130,246,0.15)',fontFamily:'Exo 2, sans-serif',fontSize:10,color:'var(--easy)',letterSpacing:3,fontWeight:700}}>
+        KM TOP-UP
+      </div>
+      <div style={{padding:'10px 13px'}}>
+        <div style={{fontSize:13,color:'var(--text2)',lineHeight:1.5,marginBottom:8}}>
+          {doneKm.toFixed(0)}km done, on track for ~{projected.toFixed(0)} of {targetKm}km. A small bump gets you to ~{newProjected.toFixed(0)}km:
+        </div>
+        {changes.map(c => (
+          <div key={c.id} style={{display:'flex',justifyContent:'space-between',gap:8,fontSize:13,padding:'4px 0',borderTop:'1px solid var(--border)'}}>
+            <span style={{color:'var(--text)'}}>{c.name}</span>
+            <span style={{fontFamily:'Exo 2, sans-serif',color:'var(--muted)',whiteSpace:'nowrap'}}>
+              {c.from} → <span style={{color:'var(--green)',fontWeight:700}}>{c.to}</span>
+            </span>
+          </div>
+        ))}
+        {untouched.length > 0 && (
+          <div style={{fontFamily:'Exo 2, sans-serif',fontSize:11,color:'var(--muted)',marginTop:6}}>
+            Unchanged: {untouched.join(', ')}. Max +10% per run; the rest of the gap is let go.
+          </div>
+        )}
+        <div style={{display:'flex',gap:8,marginTop:10}}>
+          <button onClick={apply} style={{flex:1,background:'var(--green)',color:'#0A0A0A',border:'none',borderRadius:8,padding:'10px',fontSize:13,fontWeight:800,cursor:'pointer'}}>Update</button>
+          <button onClick={keep} style={{flex:1,background:'transparent',color:'var(--muted)',border:'1px solid var(--border)',borderRadius:8,padding:'10px',fontSize:13,fontWeight:600,cursor:'pointer'}}>Keep as planned</button>
+        </div>
+      </div>
     </div>
   );
 }

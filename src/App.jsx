@@ -165,7 +165,7 @@ export default function App() {
     setPlan(prev => {
       if (!prev) return prev;
       const edits = proposal?.session_edits || {};
-      const allowed = ['name', 'km', 'target', 'focus'];
+      const allowed = ['name', 'km', 'target', 'focus', 'baseKm', 'baseTarget'];
       const weeks = prev.weeks.map((w, i) => {
         if (i !== wkIdx) return w;
         const next = { ...w };
