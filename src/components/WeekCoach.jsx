@@ -1,21 +1,17 @@
 import { useState, useEffect } from 'react';
 import { loadProposalForWeek, decideProposalInDB } from '../supabase.js';
-import { askWeekCheck } from '../claude.js';
 
-// Coach panel shown above a week's day boxes:
-//   1. The Sunday review's proposal for this week (approve with one tap).
-//   2. "How's my week?" — quick mid-week suggestions.
-export default function WeekCoach({ plan, wkIdx, user, layoutDays, unassigned, completions, onApplyProposal, lights }) {
+// Coach panel shown above a week's day boxes: the Sunday review's proposal for this week
+// (approve with one tap), then its notes once approved.
+export default function WeekCoach({ wkIdx, user, onApplyProposal }) {
   const [proposal, setProposal] = useState(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [check, setCheck] = useState(null);
-  const [checking, setChecking] = useState(false);
 
 
   useEffect(() => {
     let cancelled = false;
-    setProposal(null); setCheck(null); setNotesOpen(false);
+    setProposal(null); setNotesOpen(false);
     if (!user) return;
     (async () => {
       const p = await loadProposalForWeek(user.id, wkIdx);
@@ -34,16 +30,10 @@ export default function WeekCoach({ plan, wkIdx, user, layoutDays, unassigned, c
     setBusy(false);
   };
 
-  const runCheck = async () => {
-    setChecking(true);
-    const reply = await askWeekCheck({ plan, wkIdx, layoutDays, unassigned, completions, proposal, lights });
-    setCheck(reply);
-    setChecking(false);
-  };
-
   const changes = Array.isArray(proposal?.changes) ? proposal.changes : [];
   const pending = proposal?.status === 'pending';
   const approved = proposal?.status === 'approved';
+  if (!pending && !approved) return null;
 
   return (
     <div style={{ display: 'grid', gap: 10, marginBottom: 12 }}>
@@ -80,13 +70,6 @@ export default function WeekCoach({ plan, wkIdx, user, layoutDays, unassigned, c
         </div>
       )}
 
-
-      <div style={card}>
-        <button onClick={runCheck} disabled={checking} style={{ ...btn, width: '100%' }}>
-          {checking ? 'Checking your week…' : 'How\'s my week?'}
-        </button>
-        {check && <div style={{ fontSize: 13, color: 'var(--text)', whiteSpace: 'pre-wrap', marginTop: 10, lineHeight: 1.5 }}>{check}</div>}
-      </div>
     </div>
   );
 }
